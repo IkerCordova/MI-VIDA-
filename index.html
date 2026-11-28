@@ -9373,7 +9373,7 @@ function openTema(keep){
   .mp-map{height:340px; width:100%; background:#0b0c0e;} @media (min-width:760px){ .mp-map{height:420px;} }
   .mp-map.mp-fallback{height:auto; padding:8px;}
   .mp-over{position:absolute; left:0; right:0; top:0; z-index:500; pointer-events:none; display:flex; justify-content:center;}
-  .mp-wait{position:absolute; top:12px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,0.75); border:1px solid rgba(255,255,255,0.12); border-radius:999px; padding:6px 12px; font-size:11.5px; color:#cfcfcf; white-space:nowrap;}
+  .mp-wait{position:absolute; top:12px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,0.75); border:1px solid rgba(255,255,255,0.12); border-radius:999px; padding:6px 12px; font-size:11.5px; color:#cfcfcf; white-space:normal; width:max-content; max-width:88%; text-align:center; line-height:1.4;}
   .mp-scan{position:absolute; left:10px; bottom:10px; z-index:600; display:inline-flex; align-items:center; gap:7px; border-radius:999px; padding:9px 13px; border:0; cursor:pointer; background:#fff; color:#0a0a0a; font-family:'Oswald',sans-serif; font-weight:500; font-size:13px; box-shadow:0 8px 24px rgba(0,0,0,0.6);}
   .mp-scan svg{width:16px; height:16px;} .mp-scan[disabled]{opacity:0.7;}
   .mp-chips{display:flex; gap:6px; overflow-x:auto; padding:2px 0 8px; scrollbar-width:none;} .mp-chips::-webkit-scrollbar{display:none;}
@@ -9887,16 +9887,16 @@ function mapMount(){
     const prev=_map&&_map._mmView; try{ if(_map) _map.remove(); }catch(e){}
     const m=L.map(host,{zoomControl:false, attributionControl:true, preferCanvas:true}); _map=m;
     m.setView(prev?prev.c:[HOME_GEO.lat, HOME_GEO.lng], prev?prev.z:15);
-    let ok=0, bad=0; const tl=L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd', maxZoom:19, attribution:'© OpenStreetMap · © CARTO'});
-    tl.on('tileload',()=>{ ok++; over.innerHTML=''; }); tl.on('tileerror',()=>{ bad++; if(!ok && bad>=4) over.innerHTML='<span class="mp-wait">El fondo del mapa no cargó aquí. Tus pines sí están.</span>'; });
-    tl.addTo(m); L.control.zoom({position:'bottomright'}).addTo(m); try{ m.attributionControl.setPrefix(false); }catch(e){}
-    setTimeout(()=>{ if(!ok && !bad) over.innerHTML=''; }, 2500);
+    if(window.MM_ARTIFACT){ over.innerHTML='<span class="mp-wait">Aquí en Claude el mapa va sin fondo. En tu celular y tu Mac se ve completo.</span>'; }
+    let ok=0, bad=0; const tl=window.MM_ARTIFACT ? null : L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd', maxZoom:19, attribution:'© OpenStreetMap · © CARTO'});
+    if(tl){ tl.on('tileload',()=>{ ok++; over.innerHTML=''; }); tl.on('tileerror',()=>{ bad++; if(!ok && bad>=4) over.innerHTML='<span class="mp-wait">El fondo del mapa no cargó aquí. Tus pines sí están.</span>'; }); tl.addTo(m); } L.control.zoom({position:'bottomright'}).addTo(m); try{ m.attributionControl.setPrefix(false); }catch(e){}
+    if(tl) setTimeout(()=>{ if(!ok && !bad) over.innerHTML=''; }, 2500);
     m.on('moveend',()=>{ m._mmView={c:m.getCenter(), z:m.getZoom()}; });
     const lay=L.layerGroup().addTo(m); _mapLayers=lay;
     L.circleMarker([HOME_GEO.lat, HOME_GEO.lng],{radius:7, color:'#000', weight:2, fillColor:'#fff', fillOpacity:1}).addTo(lay).bindTooltip(HOME_GEO.unset?'Centro de Tepic':'Tu casa');
     osmFiltered().forEach(o=>{ if(prospectOfOsm(o)) return; const c=L.circleMarker([o.lat,o.lng],{radius:o.web?4:5.5, color:o.web?'#3b3f45':'#9aa3ad', weight:1, fillColor:o.web?'#5d636b':'#c9d0d8', fillOpacity:o.web?0.7:0.95}).addTo(lay); c.on('click',()=>{ MAP_SEL={kind:'osm', id:o.id}; const el=document.getElementById('mpSel'); if(el){ el.innerHTML=mapSelHTML(MAP_SEL); bindSel(); } }); });
     prospects.filter(bizGeo).forEach(p=>{ const g=bizGeo(p), S=BIZ_STAGE[p.stage]||BIZ_STAGE.prospecto; const c=L.circleMarker([g.lat,g.lng],{radius:8, color:'#000', weight:2, fillColor:S.color, fillOpacity:1}).addTo(lay); c.bindTooltip(p.name); c.on('click',()=>{ MAP_SEL={kind:'biz', id:p.id}; const el=document.getElementById('mpSel'); if(el){ el.innerHTML=mapSelHTML(MAP_SEL); bindSel(); } }); });
-    const fb=document.getElementById('mpFind'); if(fb) fb.onclick=async()=>{ if(m.getZoom()<14){ worldToast('Acerca el mapa', 'Busca por colonia: así sale más completo'); return; } fb.disabled=true; fb.innerHTML=`${ICN.biz} Buscando…`;
+    const fb=document.getElementById('mpFind'); if(fb) fb.onclick=async()=>{ if(window.MM_ARTIFACT){ worldToast('Búscalos desde tu celular o tu Mac', 'Aquí en Claude no se puede consultar el mapa de negocios'); return; } if(m.getZoom()<14){ worldToast('Acerca el mapa', 'Busca por colonia: así sale más completo'); return; } fb.disabled=true; fb.innerHTML=`${ICN.biz} Buscando…`;
       try{ const n=await osmFetch(m.getBounds()); worldToast(n?`${n} negocios en esta zona`:'No encontré negocios aquí', n?'Los grises claros no tienen página web':'Prueba otra zona'); openMapa(true); }
       catch(e){ fb.disabled=false; fb.innerHTML=`${ICN.biz} Buscar negocios en esta zona`; worldToast('No se pudo buscar ahora', 'Revisa tu internet e intenta otra vez'); } };
     setTimeout(()=>{ try{ m.invalidateSize(); }catch(e){} }, 120);
