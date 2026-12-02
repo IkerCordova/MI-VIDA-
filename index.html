@@ -890,7 +890,7 @@ window.ACC=function(a){ const r=document.documentElement.style; return a==null ?
         <div class="mm-top"><span id="mmTopL">Reto 45 días</span><span id="mmTopR">16 nov — 31 dic</span></div>
         <div class="mm-bottom">
           <div class="mm-day"><span class="mm-eyebrow" id="mmEyebrow">Reto · día</span><b class="mm-x3d" id="mmDay">01</b><small id="mmSub">de 46</small></div>
-          <button class="mm-key" id="mmEnter" type="button">Entrar</button>
+          <div class="mm-keys"><button class="mm-wb" id="mmWB" type="button">Welcome back</button><button class="mm-key" id="mmEnter" type="button">Entrar</button></div>
         </div>
       </div>
     </div>
@@ -3393,6 +3393,9 @@ function monkEverDone(){ return monkDoneList().length>0; }
 /* ---------- bonos de vida: resetearte y reactivar sí cuentan ---------- */
 function lifeBonus(d){ if(!d || d<RETO.start) return 0; return (antiInTime(d)?5:0) + reactCount(d)*3; }
 
+/* v14: Welcome back (núcleo) */
+let wbLog = {};
+function wbSaved(d){ const e=(wbLog||{})[d]; return !!(e && (e.done||e.wasDone)); }
 function retoGymDone(d){ return gymSessions.some(e=>e.date===d && (+e.hours||0)>=1) || !!(fitPeek(d) && fitPeek(d).done); }
 function vantiaSold(){ return (dinero.incomeLog||[]).filter(e=>e.date>=RETO.start && (!e.src || e.src==='vantia')).reduce((s,e)=>s+(+e.amount||0),0); }
 /* Misiones del reto (desde el 16 nov): físico + dinero, según el día de tu programa */
@@ -3440,7 +3443,7 @@ function dayResultRaw(d){
   const delta = r===1 ? 10 : r>=0.7 ? 3 : r>=0.5 ? -5 : r>0 ? -15 : -25;
   return {m, done, total, r, delta};
 }
-function dayResult(d){ const r=dayResultRaw(d); if(r.delta<0){ const n=shieldsOn(d); if(n>0 && shieldsUsed(d)<n){ r.raw=r.delta; r.delta=0; r.shield=true; } } const lb=lifeBonus(d); if(lb){ r.bonus=lb; r.delta+=lb; } return r; }
+function dayResult(d){ const r=dayResultRaw(d); if(r.delta<0){ const n=shieldsOn(d); if(n>0 && shieldsUsed(d)<n){ r.raw=r.delta; r.delta=0; r.shield=true; } } const lb=lifeBonus(d); if(lb){ r.bonus=lb; r.delta+=lb; } if(r.delta<0 && d>=RETO.start && wbSaved(d)){ r.saved=r.delta; r.delta=0; } return r; }
 
 /* ---------- Cofres semanales ---------- */
 function weekScore(wk, until){
@@ -5950,7 +5953,7 @@ function gameCheck(){
   }, 400+i*3400));
 }
 const _saveJSONBase = saveJSON;
-const GAME_DATA_KEYS = /^(dinero-data|reading-log|sleep-log|gym-sessions|training-log|relationship-data|nutri-dates|week-progress|football-log|lift-log|game3-tasks|game3-weekly|game3-milestones|game3-runs|game3-body|game5-prospects|game5-sessions|game6-routine|game6-fast|game6-weight|game6-notes|game7-content|game7-pipe|game8-fit|game10-steps|game10-emerg|game10-album|game10-clip|game10-drop|game11-obj|game12-stage|game12-monk|game13-anti|game13-react)$/;
+const GAME_DATA_KEYS = /^(dinero-data|reading-log|sleep-log|gym-sessions|training-log|relationship-data|nutri-dates|week-progress|football-log|lift-log|game3-tasks|game3-weekly|game3-milestones|game3-runs|game3-body|game5-prospects|game5-sessions|game6-routine|game6-fast|game6-weight|game6-notes|game7-content|game7-pipe|game8-fit|game10-steps|game10-emerg|game10-album|game10-clip|game10-drop|game11-obj|game12-stage|game12-monk|game13-anti|game13-react|game14-wb)$/;
 saveJSON = function(k, v){ const p=_saveJSONBase(k, v); if(GAME_DATA_KEYS.test(k)) scheduleGameCheck(); return p; };
 
 /* ---------- Pantalla de inicio ---------- */
@@ -8575,6 +8578,7 @@ async function initAll(){
   try{ applyTheme(await loadJSON('game12-theme', 'platino')); }catch(e){}
   antiLog = await loadJSON('game13-anti', {}) || {}; reactLog = await loadJSON('game13-react', {}) || {}; planMap = await loadJSON('game13-plan', null);
   bodyScans = await loadJSON('game13-scan', []); if(!Array.isArray(bodyScans)) bodyScans=[];
+  wbLog = await loadJSON('game14-wb', {}) || {};
   { const old=addDaysStr(today(),-21); let ch=false; Object.keys(fitData.days||{}).forEach(d=>{ if(d<old) (fitData.days[d].food||[]).forEach(f=>{ if(f.thumb){ f.thumb=null; ch=true; } }); }); if(ch) saveJSON('game8-fit', fitData); }
   { const m=await loadValue('game9-mode',''); POCKET=true; }
   // v5: tu personaje se parece a ti (una sola vez, luego lo puedes cambiar en Yo)
@@ -8959,7 +8963,7 @@ function renderHoy(keep){
   openSheet('Hoy', `<div class="pk-hello">${greeting()}, ${esc(firstName())}<span>${(s=>s.charAt(0).toUpperCase()+s.slice(1))(dateLabel())}</span></div>
     ${activeSession && typeof pkMin!=='undefined' && pkMin?`<button class="a-live" id="pkBack"><i></i><div><b>${ACT[activeSession.act].name} · <span data-pksess style="display:inline;color:#fff;">${fmtLeft(sessionElapsed())}</span></b><span>Sesión en curso</span></div><span class="a-btn">Volver</span></button>`:''}
     ${hero}
-    ${typeof antiLiveHTML==='function'?antiLiveHTML():''}${stageCardHTML()}${typeof reactHTML==='function'?reactHTML():''}
+    ${typeof wbCardHTML==='function'?wbCardHTML():''}${typeof antiLiveHTML==='function'?antiLiveHTML():''}${stageCardHTML()}${typeof reactHTML==='function'?reactHTML():''}
     ${emg?`<div class="a-emg"><b>DÍA ESPECIAL${emergLog[t].reason?' · '+esc(emergLog[t].reason).toUpperCase():''}</b>Plan de emergencia activo: hoy solo cuenta lo esencial. Mañana vuelves con todo.</div>`:''}
     ${objs}
     ${sec(emg?'LO ESENCIAL DE HOY':'FÍSICO', cnt(mf), mf.length, 'var(--au)')}
@@ -8969,7 +8973,7 @@ function renderHoy(keep){
     ${ext.length?sec('EXTRA', cnt(res.m.filter(x=>!x.g&&!emg)), ext.length, '#e6e6e6')+`<div class="a-list">${ext.join('')}</div>`:''}
     <div class="d-note">Con 80 % o más de tus misiones el día cuenta para subir de etapa. Día completo: +10 de vida; con menos de la mitad pierdes 15${shieldsOn(t)?', salvo que te quede escudo esta semana':''}.</div>
     ${flash?`<details class="a-det"><summary>RETOS RELÁMPAGO · ${fl.filter(x=>x.claimed).length}/${fl.length}</summary>${flash}<div style="height:8px"></div></details>`:''}
-    <div style="height:14px"></div>${monkCardHTML()}${typeof antiCtaHTML==='function'?antiCtaHTML():''}
+    <div style="height:14px"></div>${monkCardHTML()}${typeof wbCtaHTML==='function'?wbCtaHTML():''}${typeof antiCtaHTML==='function'?antiCtaHTML():''}
     <div class="a-foot"><button id="pkRetos">Tareas, retos de la semana y cofre</button><button id="pkEmg" class="${emg?'emg':''}">${emg?'Día especial activo · cambiar':'¿Hoy no es un día normal? Plan de emergencia'}</button></div>`, keep);
   const $=id=>document.getElementById(id), body=document.getElementById('wSheetBody');
   if($('pkBack')) $('pkBack').onclick=()=>stageSession(true);
@@ -9966,7 +9970,7 @@ function openPlanItem(id, sec){
 pocketMas=function(){
   const t=today(), ae=antiEntry(t), F=reactFailing(t);
   const G=[
-    ['PROTOCOLOS',[['anti',ICN.anti,'Antidopamina',ae&&ae.done?'Hecho hoy':ae?'En curso':'1 hora para resetearte',()=>openAntiDop()],['monk',ICN.monk,'Monk Mode',monkState.start?`${monkCount()} de ${monkNeed()} días`:'21, 30 o 45 días',()=>openMonk()],['react',ICN.react,'Reactivar',F.length?`${F.length} por reactivar`:'Cuando vas fallando',()=>openReactivar()],['emg',ICN.emg,'Emergencia',emergOn(t)?'Activo hoy':'Día que no es normal',()=>openEmergencia()]]],
+    ['PROTOCOLOS',[['wb',ICN.wb||'','Welcome back',(wbEntry()&&wbEntry().done)?'Salvaste el día':'Cuando no sabes por dónde empezar',()=>openWelcome()],['anti',ICN.anti,'Antidopamina',ae&&ae.done?'Hecho hoy':ae?'En curso':'1 hora para resetearte',()=>openAntiDop()],['monk',ICN.monk,'Monk Mode',monkState.start?`${monkCount()} de ${monkNeed()} días`:'21, 30 o 45 días',()=>openMonk()],['react',ICN.react,'Reactivar',F.length?`${F.length} por reactivar`:'Cuando vas fallando',()=>openReactivar()],['emg',ICN.emg,'Emergencia',emergOn(t)?'Activo hoy':'Día que no es normal',()=>openEmergencia()]]],
     ['FÍSICO',[['scan',ICN.scan,'Escaneo corporal','Manda foto y ve qué falta',()=>openScan()],['plan',ICN.plan,'Plan de entreno','Tu semana y prioridades',()=>goFisico('plan')],['album',ICN.album,'Álbum del reto','Tu foto de cada día',()=>openAlbum()],['etapas',ICN.stairs,'Etapas',`Etapa ${stageCur()} · ${STAGES[stageCur()].n}`,()=>openEtapas()]]],
     ['DINERO',[['mapa',ICN.map,'Mapa de negocios','Prospecta en Tepic',()=>pocketTab('mapa')],['cart',ICN.biz,'Tu cartera',`${prospects.length} negocios`,()=>openNegocios()],['ses',ICN.play,'Sesión','Deep Work y llamadas',()=>openActivities()],['planes',ICN.map,'Tus planes','Todo lo que vas a hacer',()=>{ MAP_SEG='planes'; pocketTab('mapa'); }]]],
     ['TÚ',[['retos',ICN.task,'Tareas y retos','Relámpago, semana y cofre',()=>openRetos()],['grabar',ICN.rec,'Grabar contenido','Tu marca personal',()=>openContenido()],['notas',ICN.note,'Notas','Lo que no quieres olvidar',()=>openNotas()],['color',ICN.color,'Color del juego','Cambia el acento',()=>openTema()],['yo',ICN.user,'Tu perfil','Nivel y tu partida',()=>openYo('perfil')],['hist',ICN.hist,'Tu historia','Día por día',()=>openYo('historia')]]],
@@ -9996,6 +10000,216 @@ PK_ROOTS.push('Mapa');
 ===================================================================== */
 function antiCtaHTML(){ const e=antiEntry(); if(e && e.done) return `<button class="ad-cta" id="hyAnti">${ICN.anti}<div><b>Te reseteaste hoy</b><span>Protocolo antidopamina completo · ${antiInTime(today())?'+60 XP · +5 de vida':'+30 XP'}</span></div><i>›</i></button>`; if(e) return ''; return `<button class="ad-cta" id="hyAnti">${ICN.anti}<div><b>¿Sobreestimulado?</b><span>Protocolo antidopamina · 1 hora para resetearte · +60 XP</span></div><i>›</i></button>`; }
 (function(){ const _b=bindStageCards; bindStageCards=function(){ _b.apply(this, arguments); bindReact(); const a=document.getElementById('hyAnti'); if(a) a.onclick=()=>openAntiDop(); const l=document.getElementById('hyAntiLive'); if(l) l.onclick=()=>openAntiDop(); }; })();
+</script>
+<style>
+  /* ============ v14 · Welcome back ============ */
+  .mm-keys{display:flex; flex-direction:column; align-items:stretch; gap:10px;}
+  .mm-wb{height:40px; border-radius:14px; border:1px solid rgba(255,255,255,0.28); background:rgba(0,0,0,0.35); color:#e9e9e5; cursor:pointer; font:700 11px/1 "Archivo",'Oswald',sans-serif; font-stretch:118%; letter-spacing:0.16em; text-transform:uppercase; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);}
+  .mm-wb:active{transform:translateY(1px);}
+  .wb-card{display:flex; align-items:center; gap:12px; width:100%; text-align:left; border-radius:20px; padding:15px 16px; margin-bottom:10px; color:#fff; cursor:pointer; font-family:inherit;
+    background:radial-gradient(100% 140% at 0% 0%, rgba(var(--acc-rgb),0.2), transparent 60%), linear-gradient(180deg,#151618,#0b0b0c); border:1px solid rgba(var(--acc-rgb),0.6); box-shadow:0 10px 30px rgba(0,0,0,0.45);}
+  .wb-card .wb-ic{width:42px; height:42px; border-radius:13px; flex-shrink:0; display:flex; align-items:center; justify-content:center; background:var(--acc); color:#0a0a0a;} .wb-card .wb-ic svg{width:21px; height:21px;}
+  .wb-card div{flex:1; min-width:0;} .wb-card b{display:block; font-family:'Oswald',sans-serif; font-weight:500; font-size:17px;} .wb-card div span{display:block; font-size:12px; color:#b5b5b5; margin-top:3px; line-height:1.4;}
+  .wb-card em{font-style:normal; font-family:'Oswald',sans-serif; font-size:14px; color:var(--acc); flex-shrink:0;}
+  .wb-hero{border-radius:22px; padding:20px 18px 18px; margin-bottom:6px; text-align:center; border:1px solid rgba(var(--acc-rgb),0.35); background:radial-gradient(90% 120% at 50% 0%, rgba(var(--acc-rgb),0.14), transparent 60%), linear-gradient(180deg,#121314,#08080a);}
+  .wb-hero.done{border-color:rgba(var(--acc-rgb),0.6);}
+  .wb-time{font-family:"Archivo",'Oswald',sans-serif; font-weight:900; font-stretch:125%; font-size:46px; line-height:1; color:#fff; margin:10px 0 4px; letter-spacing:-0.01em;}
+  .wb-done{display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:12px;} .wb-done span{font-size:11px; color:#cfcfcf; padding:5px 9px; border-radius:999px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1);}
+  .wb-sits{display:grid; grid-template-columns:1fr 1fr; gap:8px;}
+  .wb-sits button{text-align:left; border-radius:16px; padding:13px 12px; min-height:84px; background:var(--card); border:1px solid var(--line); color:#fff; cursor:pointer; font-family:inherit;}
+  .wb-sits button.on{border-color:var(--acc); background:rgba(var(--acc-rgb),0.1);}
+  .wb-sits b{display:block; font-family:'Work Sans',sans-serif; font-weight:600; font-size:13.5px; line-height:1.3;} .wb-sits span{display:block; font-size:11px; color:#8a8a8a; margin-top:5px; line-height:1.35;}
+  .sg.wb-areas{grid-template-columns:repeat(4,1fr);} .sg.wb-areas button{font-size:13px; padding:11px 4px;}
+  .wb-text{width:100%; box-sizing:border-box; border-radius:14px; border:1px solid rgba(255,255,255,0.12); background:#060607; color:#fff; padding:12px; font-family:'Work Sans',sans-serif; font-size:16px; line-height:1.45; resize:vertical;}
+  .ad-go[disabled]{opacity:0.35; cursor:default;}
+  .wb-msg{font-family:'Work Sans',sans-serif; font-size:14px; color:#d9d9d9; line-height:1.5; text-align:center; margin:2px 6px 12px;}
+  .wb-dots{display:flex; gap:5px; margin-bottom:10px;} .wb-dots i{flex:1; height:5px; border-radius:5px; background:rgba(255,255,255,0.1);} .wb-dots i.ok{background:var(--acc);} .wb-dots i.cur{background:rgba(var(--acc-rgb),0.45);}
+  .wb-step{border-radius:24px; padding:24px 18px 18px; text-align:center; border:1px solid rgba(var(--acc-rgb),0.4); background:radial-gradient(100% 90% at 50% 0%, rgba(var(--acc-rgb),0.12), transparent 65%), linear-gradient(180deg,#141517,#09090a);}
+  .wb-n{font-family:'Oswald',sans-serif; font-size:11px; letter-spacing:0.18em; color:var(--acc);}
+  .wb-t{font-family:'Oswald',sans-serif; font-weight:500; font-size:30px; line-height:1.12; color:#fff; margin:12px 0 0; text-wrap:balance;}
+  .wb-s{font-size:14px; color:#a9a9a9; line-height:1.5; margin-top:10px;}
+  .wb-step .wb-text{margin-top:14px; text-align:left;}
+  .wb-step .ad-timer{margin-top:16px;} .wb-step .ad-timer b{font-size:44px;}
+  .wb-alt{display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:12px;}
+  .wb-alt .a-btn svg{width:14px; height:14px;}
+</style>
+<script>/* =====================================================================
+   v14: WELCOME BACK. Para cuando estás en la cama, no sabes por dónde
+   empezar o ya hiciste algo y quieres retomar. Eliges tu situación (o la
+   cuentas), te arma un plan con lo que queda del día y lo haces un paso a
+   la vez. El primer paso toma 2 minutos. Si lo terminas, salvas el día.
+===================================================================== */
+ICN.wb='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M3.5 12h11"/><path d="M10.5 8l4 4-4 4"/></svg>';
+const WB_SITS = [
+  ['nada',   'No he hecho nada y quiero empezar', 'Arrancas de cero, en orden y sin pensar'],
+  ['retomar','Ya hice algo y quiero retomar',      'Seguimos con lo que te falta'],
+  ['cama',   'Estoy en la cama sin ganas',         'Empezamos con algo de 2 minutos'],
+  ['poco',   'Tengo menos de una hora',            'Solo lo que más cuenta, 3 pasos'],
+  ['comida', 'Comí mal y quiero corregir',         'Sin culpa: la siguiente comida cuenta'],
+  ['dopa',   'Estoy sobreestimulado',              'Primero te reseteas: protocolo de 1 hora'],
+];
+const WB_AREAS = [['todo','Todo'],['fisico','Físico'],['negocio','Negocios'],['comida','Comida']];
+let WB_DRAFT = {s:null, a:'todo', text:''}, _wbIv=null;
+function wbEntry(d){ return (wbLog||{})[d||today()]||null; }
+function wbSave(){ saveJSON('game14-wb', wbLog); scheduleGameCheck(); }
+function wbSitName(k){ return (WB_SITS.find(x=>x[0]===k)||[k,k])[1]; }
+function wbHH(){ const n=new Date(); return n.getHours()+n.getMinutes()/60; }
+function wbClock(){ return hourLabel(Math.floor(wbHH()*12)/12); }
+function wbStart(sit){
+  const S={
+    nada:{t:'Levántate y toma un vaso de agua', s:'Solo eso. Prende la luz y ponte de pie.', easy:{t:'Siéntate en la orilla de la cama', s:'Pies al piso. Ya empezaste.'}},
+    cama:{t:'Siéntate en la orilla de la cama', s:'Pies al piso, respira 5 veces lento y toma agua.', easy:{t:'Respira 5 veces lento', s:'Desde donde estás. Eso ya cuenta.'}},
+    retomar:{t:'Escribe qué sigue, en una línea', s:'Ej.: "camino 15 min y mando un mensaje".', input:true, easy:{t:'Toma un vaso de agua', s:'Y sigues con el siguiente paso.'}},
+    poco:{t:'Deja el celular en otro lado', s:'Lo usas solo para marcar aquí.', easy:{t:'Pon el celular boca abajo', s:'Y sigues.'}},
+    comida:{t:'Toma 2 vasos de agua', s:'Comer mal un rato no arruina el día. La siguiente comida sí cuenta.', easy:{t:'Toma un vaso de agua', s:'Ya volviste.'}},
+  }[sit]||{t:'Toma un vaso de agua', s:'Ya empezaste.'};
+  return Object.assign({k:'up', a:'mente', min:0}, S);
+}
+function wbPlan(sit, area){
+  const t=today(), h=wbHH(), left=Math.max(0, 22.5-h), ms=dayMissions(t), pend=new Set(ms.filter(m=>!m.done).map(m=>m.id)), wd=gDay(t).getUTCDay();
+  const P=RETO_PROGRAM[wd]||{}, fis=[], neg=[], com=[];
+  if(h<12 && !weightLog.some(e=>e.date===t)) fis.push({k:'weigh', a:'fisico', t:'Súbete a la báscula', s:'En ayunas, antes de comer.', go:'peso'});
+  if((pend.has('gym')||pend.has('mov')) && P.t!=='K'){
+    fis.push(left>=2.5 && sit!=='poco'
+      ? {k:'gym', a:'fisico', t:'Entreno corto: los 3 primeros ejercicios', s:`Hoy toca ${shortN(P.n).toLowerCase()}. 30 minutos y te vas.`, min:30, go:'entreno', easy:{t:'15 minutos en casa', s:'3 rondas: 15 sentadillas, 10 lagartijas y 30 s de plancha.', min:15}}
+      : {k:'gym', a:'fisico', t:'15 minutos en casa', s:'3 rondas: 15 sentadillas, 10 lagartijas y 30 s de plancha.', min:15, easy:{t:'5 minutos de sentadillas y lagartijas', s:'Las que salgan.', min:5}});
+  }
+  if(pend.has('cardio')) fis.push({k:'walk', a:'fisico', t:'Camina 15 minutos', s:`Llevas ${wFmt(stepsOn(t))} pasos. Sal ya, sin pensarlo.`, min:15, go:'pasos', easy:{t:'Camina 5 minutos', s:'Aunque sea alrededor de la casa.', min:5}});
+  if(foodTot(t).kcal===0 && !nutriDates[t]) com.push({k:'food', a:'comida', t:'Registra lo que has comido hoy', s:'Con foto o rápido. Sin culpa: es para saber dónde estás.', go:'comida', easy:{t:'Anota solo tu última comida', s:'Una línea.'}});
+  if(h<20.5) com.push({k:'meal', a:'comida', t:'Tu siguiente comida: proteína y verdura', s:'Pollo, huevo, atún o carne, más verdura. Agua, sin refresco.', easy:{t:'Solo cambia el refresco por agua', s:'Lo demás como venga.'}});
+  if(h>=17) com.push({k:'prep', a:'comida', t:'Deja lista tu comida de mañana', s:'10 minutos ahora te salvan mañana.', min:10, easy:{t:'Decide qué vas a comer mañana', s:'Solo decidirlo.'}});
+  if(pend.has('biz')||pend.has('prosp')||area==='negocio') neg.push({k:'biz', a:'negocio', t:'Manda 1 mensaje a un negocio', s:'De tu cartera o del mapa. Un mensaje, no una propuesta.', go:'cartera', easy:{t:'Elige a qué negocio le escribes mañana', s:'Solo el nombre.'}});
+  if(pend.has('deep')||area==='negocio') neg.push({k:'deep', a:'negocio', t:'25 minutos de Deep Work', s:'Un solo bloque, el celular lejos.', min:25, easy:{t:'10 minutos de Deep Work', s:'Un pedacito.', min:10}});
+  if(pend.has('drop')||area==='negocio') neg.push({k:'drop', a:'negocio', t:'Una acción para tu tienda', s:objNext('drop')?'Siguiente paso: '+objNext('drop'):'Sube un producto o revisa un proveedor.', min:20, go:'drop', easy:{t:'Busca 1 producto ganador', s:'10 minutos, nada más.', min:10}});
+  let max = left<1.5 ? 3 : left<4 ? 4 : 5; if(sit==='poco') max=3;
+  const close = h>=17 ? {k:'sleep', a:'mente', t:'Celular fuera de la cama a las 10:30', s:'Dormir bien es el entreno de mañana.'} : null;
+  let body;
+  if(sit==='comida' || area==='comida') body=com.concat(fis.filter(x=>x.k==='walk'));
+  else if(area==='fisico') body=fis.concat(com.slice(0,1));
+  else if(area==='negocio') body=neg.concat(fis.filter(x=>x.k==='walk'));
+  else { body=[]; const L=[fis.slice(), neg.slice(), com.slice()]; while(L.some(l=>l.length)) L.forEach(l=>{ if(l.length) body.push(l.shift()); }); }
+  const room=max-1-(close?1:0); body=body.slice(0, Math.max(1, room));
+  const fill=[{k:'walk', a:'fisico', t:'Camina 10 minutos', s:'Para cerrar el ciclo y moverte.', min:10, easy:{t:'Camina 5 minutos', s:'Lo que sea es más que nada.', min:5}}, {k:'plan', a:'mente', t:'Escribe lo primero que harás mañana', s:'Una línea. Mañana no empiezas de cero.', input:true}];
+  fill.forEach(f=>{ if(body.length<room && !body.some(x=>x.k===f.k)) body.push(f); });
+  const steps=[wbStart(sit)].concat(body, close?[close]:[]);
+  return steps.map((x,i)=>Object.assign({i, done:0, easyOn:0}, x));
+}
+function wbStepView(x){ return x.easyOn && x.easy ? Object.assign({}, x, x.easy, {easy:null}) : x; }
+function wbCurIdx(e){ return e.steps.findIndex(x=>!x.done); }
+
+/* ---------- Hoy: aparece sola cuando vas atrasado ---------- */
+function wbBehind(){ const t=today(); if(emergOn(t)) return false; const r=dayResult(t); return wbHH()>=11 && r.total>0 && r.done/r.total<0.35; }
+function wbCardHTML(){
+  const e=wbEntry();
+  if(e && e.steps && !e.done){ const c=wbCurIdx(e), x=wbStepView(e.steps[c]||{}); return `<button class="wb-card on" id="hyWB"><span class="wb-ic">${ICN.wb}</span><div><b>Welcome back · paso ${c+1} de ${e.steps.length}</b><span>${esc(x.t||'')}</span></div><em>Seguir</em></button>`; }
+  if(e && e.done) return '';
+  if(!wbBehind()) return '';
+  const r=dayResult(today());
+  return `<button class="wb-card" id="hyWB"><span class="wb-ic">${ICN.wb}</span><div><b>Welcome back</b><span>Son las ${wbClock()} y llevas ${r.done} de ${r.total}. Toca aquí: en 2 minutos ya estás de vuelta.</span></div><em>›</em></button>`;
+}
+function wbCtaHTML(){ const e=wbEntry(); if(e && e.done) return `<button class="ad-cta" id="hyWB2">${ICN.wb}<div><b>Salvaste el día</b><span>Welcome back completo · +80 XP · hoy no pierdes vida</span></div><i>›</i></button>`; if(wbBehind() || (e && !e.done)) return ''; return `<button class="ad-cta" id="hyWB2">${ICN.wb}<div><b>¿Atorado? Welcome back</b><span>Dime cómo estás y te armo el resto del día, paso a paso</span></div><i>›</i></button>`; }
+(function(){ const _b=bindStageCards; bindStageCards=function(){ _b.apply(this, arguments); ['hyWB','hyWB2'].forEach(id=>{ const el=document.getElementById(id); if(el) el.onclick=()=>openWelcome(); }); }; })();
+
+/* ---------- la sesión ---------- */
+function openWelcome(keep, fresh){
+  clearInterval(_wbIv);
+  const t=today(), e=wbEntry(t);
+  if(e && e.steps && !fresh) return wbRun(keep);
+  const r=dayResult(t), done=r.m.filter(x=>x.done), pend=r.m.filter(x=>!x.done), D=WB_DRAFT;
+  openSheet('Welcome back', `
+    <div class="wb-hero"><div class="ad-k">WELCOME BACK</div><div class="wb-time">${wbClock()}</div>
+      <div class="ad-s">${r.done?`Hoy llevas ${r.done} de ${r.total}. No empiezas de cero.`:`Hoy todavía no marcas nada. Está bien: empezamos ahora.`} Elige cómo estás y te armo lo que queda del día. El primer paso toma 2 minutos.</div>
+      ${done.length?`<div class="wb-done">${done.map(x=>`<span>✓ ${esc(String(x.name).replace(/ ·.*$/,''))}</span>`).join('')}</div>`:''}</div>
+    <div class="o-h"><b>¿CÓMO ESTÁS AHORITA?</b><span></span></div>
+    <div class="wb-sits">${WB_SITS.map(([k,n,s])=>`<button data-wbs="${k}" class="${D.s===k?'on':''}"><b>${n}</b><span>${s}</span></button>`).join('')}</div>
+    <div class="o-h"><b>¿EN QUÉ TE ENFOCAS?</b><span>${pend.length} cosas pendientes hoy</span></div>
+    <div class="sg wb-areas">${WB_AREAS.map(([k,n])=>`<button data-wba="${k}" class="${D.a===k?'on':''}">${n}</button>`).join('')}</div>
+    <div class="o-h"><b>O CUÉNTAME TU SITUACIÓN</b><span>opcional</span></div>
+    <textarea id="wbText" class="wb-text" rows="3" placeholder="Ej.: son las 6, ya entrené pero no he hecho nada de negocios y estoy cansado">${esc(D.text||'')}</textarea>
+    <button class="ad-go" id="wbGo" ${D.s||String(D.text||'').trim()?'':'disabled'}>${ICN.play} Armar mi plan</button>
+    <div class="d-note" style="text-align:center;">Si terminas tu plan, el día no te quita vida y ganas +80 XP. Para subir de etapa siguen contando los días completos.</div>`, keep);
+  const body=document.getElementById('wSheetBody'), $=id=>document.getElementById(id);
+  const sync=()=>{ $('wbGo').disabled=!(WB_DRAFT.s || String(WB_DRAFT.text||'').trim()); };
+  body.querySelectorAll('[data-wbs]').forEach(b=>b.onclick=()=>{ const k=b.dataset.wbs; if(k==='dopa'){ openAntiDop(); return; } WB_DRAFT.s=k; if(k==='comida') WB_DRAFT.a='comida'; body.querySelectorAll('[data-wbs]').forEach(x=>x.classList.toggle('on', x===b)); body.querySelectorAll('[data-wba]').forEach(x=>x.classList.toggle('on', x.dataset.wba===WB_DRAFT.a)); sync(); });
+  body.querySelectorAll('[data-wba]').forEach(b=>b.onclick=()=>{ WB_DRAFT.a=b.dataset.wba; body.querySelectorAll('[data-wba]').forEach(x=>x.classList.toggle('on', x===b)); });
+  $('wbText').oninput=()=>{ WB_DRAFT.text=$('wbText').value; sync(); };
+  $('wbGo').onclick=()=>wbBuild();
+}
+async function wbBuild(){
+  const t=today(), D=WB_DRAFT, sit=D.s||'nada', txt=String(D.text||'').trim();
+  let steps=wbPlan(sit, D.a), msg='', by='app';
+  if(txt){
+    const s=await claudeSample();
+    if(s && s.json){
+      const go=document.getElementById('wbGo'); if(go){ go.disabled=true; go.innerHTML='Armando tu plan…'; }
+      const r=dayResult(t), done=r.m.filter(x=>x.done).map(x=>x.name), pend=r.m.filter(x=>!x.done).map(x=>x.name);
+      const prompt=`Eres el coach de Iker (17 años) dentro de su app de hábitos. Está atorado y quiere retomar el día con el mínimo esfuerzo para arrancar.
+Hora: ${wbClock()}. Hoy ya hizo: ${done.join(', ')||'nada'}. Le falta: ${pend.join(', ')||'nada'}. Situación: ${D.s?wbSitName(D.s):'la que escribe'}. Enfoque: ${(WB_AREAS.find(x=>x[0]===D.a)||[0,'Todo'])[1]}.
+Lo que escribió: "${txt.slice(0,600)}"
+Arma un plan de 3 a 5 pasos para lo que queda del día. El paso 1 toma 2 minutos o menos y es físico y concreto (sentarse, tomar agua, ponerse los tenis). Pasos cortos y realistas para la hora: si es tarde, nada de entrenos largos y cierra con dormir bien. Sin culpa ni sermones. Nada de dietas restrictivas ni castigos con ejercicio.
+Responde SOLO JSON: {"mensaje":"una frase corta para arrancar","pasos":[{"t":"título corto","s":"detalle de una línea","min":minutos o 0,"area":"fisico|negocio|comida|mente"}]}`;
+      try{ const r2=await s.json(prompt, {modelTier:'quick'}); const ps=(r2&&Array.isArray(r2.pasos)?r2.pasos:[]).slice(0,5).filter(p=>p&&p.t);
+        if(ps.length>=2){ steps=ps.map((p,i)=>({i, k:'c'+i, a:['fisico','negocio','comida','mente'].includes(p.area)?p.area:'mente', t:String(p.t).slice(0,70), s:String(p.s||'').slice(0,140), min:Math.max(0,Math.min(60,Math.round(+p.min||0))), done:0, easyOn:0})); msg=String(r2.mensaje||'').slice(0,160); by='claude'; }
+      }catch(e){}
+    }
+  }
+  const prev=wbEntry(t);
+  wbLog=Object.assign({}, wbLog, {[t]:{s:sit, a:D.a, text:txt, msg, by, start:Date.now(), steps, cur:0, first:prev&&prev.first||0, done:prev&&prev.done||0, n:((prev&&prev.n)||0)+1}});
+  if(prev && prev.done) wbLog[t].done=0, wbLog[t].wasDone=prev.done;
+  wbSave(); WB_DRAFT={s:null, a:'todo', text:''}; wbRun();
+}
+function wbRun(keep){
+  clearInterval(_wbIv);
+  const t=today(), e=wbEntry(t); if(!e) return openWelcome(keep, true);
+  const n=e.steps.length, c=wbCurIdx(e), fin=c<0;
+  if(fin){
+    if(!e.done){ e.done=Date.now(); wbSave(); worldToast('Welcome back · salvaste el día', '+80 XP · hoy no pierdes vida'); }
+    const mins=Math.max(1, Math.round((e.done-e.start)/60000));
+    openSheet('Welcome back', `<div class="wb-hero done"><div class="ad-k">ESTÁS DE VUELTA</div><div class="ad-big">Salvaste el día</div>
+        <div class="ad-s">${n} pasos en ${mins} minuto${mins===1?'':'s'}. Hoy ya no pierdes vida, y mañana no empiezas de cero.</div>
+        <div class="wb-done" style="justify-content:center;">${e.steps.map(x=>`<span>✓ ${esc(wbStepView(x).t)}</span>`).join('')}</div></div>
+      <button class="ad-go" id="wbHoy">Volver a Hoy</button>
+      <button class="w-go wide" id="wbMore" style="margin-top:10px;">Quiero hacer más: armar otro plan</button>`, keep);
+    document.getElementById('wbHoy').onclick=()=>{ if(typeof POCKET!=='undefined'&&POCKET) pocketTab('hoy'); else closeSheet(); };
+    document.getElementById('wbMore').onclick=()=>openWelcome(true, true);
+    return;
+  }
+  const x=wbStepView(e.steps[c]), st=e.steps[c], T=st.tStart||0, rem=x.min?x.min*60000-(Date.now()-T):0, AR={fisico:'FÍSICO',negocio:'NEGOCIOS',comida:'COMIDA',mente:'ARRANQUE'};
+  const goL={peso:'Pesarme', entreno:'Abrir entreno', pasos:'Poner pasos', comida:'Abrir comida', cartera:'Abrir cartera', drop:'Abrir tienda'}[x.go||''];
+  openSheet('Welcome back', `
+    ${e.msg||e.text?`<div class="wb-msg">${e.msg?esc(e.msg):`Tu situación: “${esc(e.text)}”`}</div>`:''}
+    <div class="wb-dots">${e.steps.map((s,i)=>`<i class="${s.done?'ok':i===c?'cur':''}"></i>`).join('')}</div>
+    <div class="wb-step"><div class="wb-n">PASO ${c+1} DE ${n} · ${AR[x.a]||''}</div>
+      <div class="wb-t">${esc(x.t)}</div>${x.s?`<div class="wb-s">${esc(x.s)}</div>`:''}
+      ${x.input?`<textarea id="wbIn" class="wb-text" rows="2" placeholder="Escríbelo aquí">${esc(st.note||'')}</textarea>`:''}
+      ${x.min?(T?`<div class="ad-timer" style="justify-content:center;"><b id="wbTimer">${rem>0?fmtMS(rem):'Listo'}</b><span>${rem>0?'Cuando suene, marca listo':'Tiempo cumplido'}</span></div>`:`<button class="a-btn" id="wbTimerGo" style="margin-top:14px;">${ICN.play} Empezar ${x.min}:00</button>`):''}
+      <button class="ad-go" id="wbDone">${c===0?'Listo, ya empecé':'Listo'}</button>
+      <div class="wb-alt">${goL?`<button class="a-btn" id="wbGoTo">${goL}</button>`:''}${st.easy&&!st.easyOn?`<button class="a-btn" id="wbEasy">Algo más fácil</button>`:''}<button class="a-btn sm" id="wbSkip">Saltar</button></div></div>
+    <div class="o-h"><b>TU PLAN</b><span>${e.by==='claude'?'armado con Claude con lo que escribiste':wbSitName(e.s)}</span></div>
+    <div class="a-list">${e.steps.map((s,i)=>{ const v=wbStepView(s); return `<div class="a-row ${s.done?'done':''}" style="--c:var(--acc)"><i class="a-ck">${CK_SVG}</i><div class="a-main" style="cursor:default"><b>${esc(v.t)}</b><span>${s.done===2?'Saltado':v.min?v.min+' min':i===c?'Ahora':''}</span></div></div>`; }).join('')}</div>
+    <button class="w-go wide" id="wbRedo" style="margin-top:12px;">Cambiar mi situación</button>`, keep);
+  const $=id=>document.getElementById(id);
+  const mark=(v)=>{ if(x.input){ const tx=($('wbIn')||{}).value||''; if(v===1 && tx.trim().length<3){ $('wbIn').focus(); worldToast('Escríbelo en una línea', 'Solo una línea'); return; } st.note=tx.trim(); }
+    st.done=v; if(c===0 && v===1 && !e.first){ e.first=Date.now(); worldToast('Welcome back · +20 XP', 'Ya empezaste. Lo demás es seguir.'); } wbSave(); wbRun(true); };
+  $('wbDone').onclick=()=>mark(1);
+  $('wbSkip').onclick=()=>{ const left=e.steps.filter(s=>!s.done).length; if(left<=1 && e.steps.filter(s=>s.done===1).length<2){ worldToast('Este no se salta', 'Hazlo aunque sea en su versión fácil'); return; } mark(2); };
+  if($('wbEasy')) $('wbEasy').onclick=()=>{ st.easyOn=1; st.tStart=0; wbSave(); wbRun(true); };
+  if($('wbTimerGo')) $('wbTimerGo').onclick=()=>{ st.tStart=Date.now(); wbSave(); wbRun(true); };
+  if($('wbGoTo')) $('wbGoTo').onclick=()=>{ const g=x.go; if(g==='peso') runRoutineStep('weigh'); else if(g==='entreno') goFisico('hoy'); else if(g==='pasos') askSteps(); else if(g==='comida') goFisico('comida'); else if(g==='cartera') openNegocios(); else if(g==='drop') goDinero('drop'); };
+  $('wbRedo').onclick=()=>openWelcome(true, true);
+  if(x.min && T && rem>0) _wbIv=setInterval(()=>{ const el=document.getElementById('wbTimer'), ti=document.getElementById('wSheetTitle'); if(!el || !ti || ti.textContent!=='Welcome back'){ clearInterval(_wbIv); return; } const r=x.min*60000-(Date.now()-T); if(r<=0){ clearInterval(_wbIv); try{ navigator.vibrate && navigator.vibrate([200,100,200]); }catch(_){} worldToast('Tiempo cumplido', 'Marca listo y sigue'); wbRun(true); return; } el.textContent=fmtMS(r); }, 1000);
+}
+
+/* ---------- portada: entrar directo a Welcome back ---------- */
+(function(){ const btn=document.getElementById('mmWB'); if(!btn) return; btn.addEventListener('click', ()=>{ window._wbAfterEnter=true; const k=document.getElementById('mmEnter'); if(k) k.click(); }); })();
+(function(){ const _ep=enterPocket; enterPocket=function(){ const r=_ep.apply(this, arguments); if(window._wbAfterEnter){ window._wbAfterEnter=false; setTimeout(()=>{ const g=document.getElementById('wdGo'), dl=document.getElementById('wDaily'); if(g && dl && dl.classList.contains('show')) g.click(); setTimeout(()=>openWelcome(), 250); }, 450); } return r; }; })();
+
+/* ---------- XP ---------- */
+(function(){ const _xp=gameXP; gameXP=function(s){ const r=_xp(s); const t=today(); let v=0;
+    Object.keys(wbLog||{}).forEach(d=>{ if(d>t) return; const e=wbLog[d]; if(e.first) v+=20; if(e.done||e.wasDone) v+=60; });
+    if(v){ r.parts['Welcome back']=v; r.total+=v; } return r; };
+  XP_RULES.push(['Welcome back: dar el primer paso','+20'], ['Welcome back: terminar tu plan (el día no te quita vida)','+60']);
+})();
 </script>
 <script>if('serviceWorker' in navigator){ window.addEventListener('load',()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }); }</script>
 </body>
