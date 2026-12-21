@@ -3396,6 +3396,18 @@ function lifeBonus(d){ if(!d || d<RETO.start) return 0; return (antiInTime(d)?5:
 /* v14: Welcome back (núcleo) */
 let wbLog = {};
 function wbSaved(d){ const e=(wbLog||{})[d]; return !!(e && (e.done||e.wasDone)); }
+/* v16 (núcleo): el día son 6 básicos y 3 formas de revivir */
+const C6_FROM = '2026-12-20';
+let c6Log = {water:{}, clean:{}};
+function C6on(d){ return (d||today())>=C6_FROM; }
+function waterOn(d){ d=d||today(); const ml=+(((c6Log||{}).water||{})[d]||0)/1000; let legacy=0; try{ legacy=+((fitPeek(d)||{}).water||0); }catch(e){} const task=((tasksDone||{})[d]||{}).agua?3:0; return Math.max(ml, legacy, task); }
+function pagesOn(d){ d=d||today(); return (readingLog||[]).filter(e=>e.date===d).reduce((s,e)=>s+(+e.pages||0),0); }
+function deepOn(d){ d=d||today(); return +((dinero.deepworkLog||{})[d]||0); }
+function cleanOn(d){ return !!(((c6Log||{}).clean||{})[d||today()]); }
+function sleptOn(d){ d=d||today(); return sleepLog.some(e=>e.date===d && e.hours>=SLEEP_GOAL); }
+function dblDoneOn(d){ try{ const D=fitPeek(d); return !!(D && D.done && D.s2 && D.s2.done); }catch(e){ return false; } }
+function reviveHow(d){ if(bestRunOn(d)>=5) return 'run'; if(d>=C6_FROM && pagesOn(d)>=50) return 'read'; if(d>=C6_FROM && dblDoneOn(d)) return 'dbl'; return null; }
+function reviveOn(d){ return !!reviveHow(d); }
 function retoGymDone(d){ return gymSessions.some(e=>e.date===d && (+e.hours||0)>=1) || !!(fitPeek(d) && fitPeek(d).done); }
 function vantiaSold(){ return (dinero.incomeLog||[]).filter(e=>e.date>=RETO.start && (!e.src || e.src==='vantia')).reduce((s,e)=>s+(+e.amount||0),0); }
 /* Misiones del reto (desde el 16 nov): físico + dinero, según el día de tu programa */
@@ -3483,7 +3495,7 @@ function computeLife(chests){
   const start=(hpStart && hpStart>gameStart) ? hpStart : (gameStart||t);
   for(let d=start; d<t; d=addDaysStr(d,1)){
     if(dead){
-      if(bestRunOn(d)>=5){ dead=false; hp=60; continue; }
+      if(reviveOn(d)){ dead=false; hp=60; continue; }
       deadDays.add(d); continue;
     }
     if(chestAt[d]) hp=Math.min(100, hp+chestAt[d]);
@@ -3491,7 +3503,7 @@ function computeLife(chests){
     if(hp<=0){ hp=0; dead=true; deathDate=d; deaths++; }
   }
   if(!dead && chestAt[t]) hp=Math.min(100, hp+chestAt[t]);
-  if(dead){ if(bestRunOn(t)>=5){ dead=false; hp=60; } else deadDays.add(t); }
+  if(dead){ if(reviveOn(t)){ dead=false; hp=60; } else deadDays.add(t); }
   return {hp, dead, deathDate, deadDays, deaths, todayRes:dayResult(t)};
 }
 
@@ -3723,7 +3735,7 @@ function cityProgress(L){
 function moveCheck(snap){
   const n=nextCity(); if(!n) return {ok:false, reason:'Ya vives en la ciudad de tus sueños'};
   const needLv=snap.L<n.lvl, needCoins=snap.coins<n.cost;
-  if(snap.life.dead) return {ok:false, n, reason:'Estás sin vida: corre 5 km sin parar para revivir'};
+  if(snap.life.dead) return {ok:false, n, reason:'Estás sin vida: lee 50 páginas, corre 5 km o haz doble sesión para revivir'};
   if(needLv && needCoins) return {ok:false, n, reason:`Te falta nivel ${n.lvl} y ◎ ${wFmt(n.cost-snap.coins)}`};
   if(needLv) return {ok:false, n, reason:`Te falta llegar a nivel ${n.lvl}`};
   if(needCoins) return {ok:false, n, reason:`Te faltan ◎ ${wFmt(n.cost-snap.coins)} ($${wFmt((n.cost-snap.coins)*COIN_RATE)} registrados)`};
@@ -5547,7 +5559,7 @@ function afterChange(){
   if(!W || !worldActive) return;
   const wasDead=W.dead, r=refreshWorld();
   if(wasDead && !r.snap.life.dead){ showBanner('Reviviste', 'Vida 60', ['Corriste tus 5 km sin parar. Vuelve a ganarte todo.']); setPose(W.avatar,'celebrate',3); return; }
-  if(!wasDead && r.snap.life.dead){ showBanner('Te quedaste sin vida', 'Vida 0', ['Corre 5 km sin parar para revivir']); return; }
+  if(!wasDead && r.snap.life.dead){ showBanner('Te quedaste sin vida', 'Vida 0', ['Para revivir: 50 páginas, 5 km sin parar o doble sesión']); return; }
   if(r.levelUp){ showLevelBanner(r.snap.L, r.prevLevel); setPose(W.avatar,'celebrate',3); }
   r.newIds.forEach(id=>revealItem(id,false));
   if(W.briefOpen) showBriefing(r.snap);
@@ -5618,7 +5630,7 @@ function showBriefing(snap){
   const coach=`<div class="wb-coach">${coachLine(snap)}</div>`;
   const evRow= ev ? `<div class="wb-ev"><b>${ev.name}</b> · ${ev.line}</div>` : '';
   if(snap.life.dead){
-    el.innerHTML=`${head}<div class="wb-t">Corre 5 km sin parar para revivir</div>${coach}<div class="wb-act"><button class="wb-go" id="wbRun">Salir a correr</button><button class="wb-sec" id="wbLog">Ya corrí</button></div><button class="wb-x" id="wBriefClose" aria-label="Cerrar">×</button>`;
+    el.innerHTML=`${head}<div class="wb-t">Para revivir: 50 páginas, 5 km sin parar o doble sesión</div>${coach}<div class="wb-act"><button class="wb-go" id="wbRun">Salir a correr</button><button class="wb-sec" id="wbLog">Ya corrí</button></div><button class="wb-x" id="wBriefClose" aria-label="Cerrar">×</button>`;
     el.classList.add('show'); document.getElementById('wbRun').onclick=()=>startSession('run'); document.getElementById('wbLog').onclick=openRuns; document.getElementById('wBriefClose').onclick=hideBriefing; return;
   }
   if(!nm){
@@ -5739,7 +5751,7 @@ function openHoy(keep){
     const btn = x.done ? '' : act ? `<div class="w-2btn"><button class="w-go solid" data-act="${act}" aria-label="${ACT[act].start}">▶ Iniciar</button>${quick}</div>` : (qk.q ? `<button class="w-go solid" data-q="${qk.q}">${qk.label}</button>` : quick);
     return sheetRow({name:x.name, done:x.done, sub:`${x.xp} XP${f?` · <span class="w-x2">x2 antes de las ${hourLabel(f.f.until)}</span>`:''}`, btn}); }).join('');
   openSheet('Misiones de hoy', `
-    ${snap.life.dead?'<div class="w-note warn">Estás sin vida: corre 5 km sin parar para revivir. Lo que hagas hoy no da XP.</div>':''}
+    ${snap.life.dead?'<div class="w-note warn">Estás sin vida: lee 50 páginas, corre 5 km sin parar o haz doble sesión para revivir. Lo que hagas hoy no da XP.</div>':''}
     <div class="w-stats"><div><b>${res.done}/${res.total}</b><span>Hoy</span></div><div><b>${snap.life.dead?0:snap.life.hp}</b><span>Vida</span></div><div><b>${snap.s.curStreak}</b><span>Racha</span></div><div><b class="${res.delta<0?'neg':''}">${res.delta>0?'+':''}${res.delta}</b><span>Vida al cierre</span></div></div>
     ${rows}
     <div class="w-note">Si terminas todas hoy: +120 XP y +10 de vida. Con menos de la mitad pierdes 15 de vida; en cero pierdes 25.</div>
@@ -5791,7 +5803,7 @@ function openRuns(){
   const list=[...runsLog].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,12);
   const rows=list.length ? list.map(r=>sheetRow({name:`${r.km} km`, sub:`${fmtDate(r.date)}${r.min?` · ${r.min} min · ${(r.min/r.km).toFixed(1)} min/km`:''}`, btn:`<button class="w-go" data-delrun="${runsLog.indexOf(r)}">Borrar</button>`})).join('') : '<div class="w-note">Todavía no registras carreras.</div>';
   openSheet('Correr', `
-    ${snap.life.dead?`<div class="w-note warn">Estás sin vida desde el ${fmtDate(snap.life.deathDate)}. Registra una corrida de 5 km sin parar para revivir con 60 de vida.</div>`:''}
+    ${snap.life.dead?`<div class="w-note warn">Estás sin vida desde el ${fmtDate(snap.life.deathDate)}. Para revivir con 60 de vida: lee 50 páginas, corre 5 km sin parar o haz doble sesión.</div>`:''}
     <div class="w-note">Cada km te da +15 XP (máximo 25 km por día). Esta semana llevas <b>${wFmt(wkKm)} km</b>.</div>
     <div class="w-form">
       <label>Kilómetros<input type="number" id="wRunKm" min="0.5" max="60" step="0.1" placeholder="10" inputmode="decimal"></label>
@@ -5953,7 +5965,7 @@ function gameCheck(){
   }, 400+i*3400));
 }
 const _saveJSONBase = saveJSON;
-const GAME_DATA_KEYS = /^(dinero-data|reading-log|sleep-log|gym-sessions|training-log|relationship-data|nutri-dates|week-progress|football-log|lift-log|game3-tasks|game3-weekly|game3-milestones|game3-runs|game3-body|game5-prospects|game5-sessions|game6-routine|game6-fast|game6-weight|game6-notes|game7-content|game7-pipe|game8-fit|game10-steps|game10-emerg|game10-album|game10-clip|game10-drop|game11-obj|game12-stage|game12-monk|game13-anti|game13-react|game14-wb)$/;
+const GAME_DATA_KEYS = /^(dinero-data|reading-log|sleep-log|gym-sessions|training-log|relationship-data|nutri-dates|week-progress|football-log|lift-log|game3-tasks|game3-weekly|game3-milestones|game3-runs|game3-body|game5-prospects|game5-sessions|game6-routine|game6-fast|game6-weight|game6-notes|game7-content|game7-pipe|game8-fit|game10-steps|game10-emerg|game10-album|game10-clip|game10-drop|game11-obj|game12-stage|game12-monk|game13-anti|game13-react|game14-wb|game16-c6)$/;
 saveJSON = function(k, v){ const p=_saveJSONBase(k, v); if(GAME_DATA_KEYS.test(k)) scheduleGameCheck(); return p; };
 
 /* ---------- Pantalla de inicio ---------- */
@@ -6328,7 +6340,7 @@ const SESS_LINES = {
   calls: ['Cada no te acerca al sí.', 'Marca la siguiente. No lo pienses.', 'Sonríe al hablar: se escucha.'],
   gym:   ['Una serie más.', 'De medio mamado a mamado: así.', 'Técnica primero, peso después.'],
   futbol:['Toque suave, cabeza arriba.', 'El 67 no se entrena solo.', 'Pierna débil también.'],
-  run:   ['Paso corto, respiración larga.', 'Cada km cuenta.', 'Si hoy llegas a 10, revives y te sobra.'],
+  run:   ['Paso corto, respiración larga.', 'Cada km cuenta.', 'Con 5 km sin parar, revives.'],
   plan:  ['Lo que no se escribe no se hace.', 'Tres prioridades. No diez.'],
   medit: ['Inhala en 4, exhala en 6.', 'Solo observa.', 'Regresa a la respiración.'],
   bano:  ['Agua fría al final: despierta todo.', 'Mañana a esta hora ya vas adelante.'],
@@ -8033,7 +8045,7 @@ function repairBad(){ const D=fitDay(); const b=(D.bad||[]).find(x=>!x.fixed); i
 /* vida, XP y misiones */
 (function(){
   const _dr=dayResult; dayResult=function(d){ const r=_dr(d), p=foodPen(d); if(p){ r.delta-=p; r.pen=p; } return r; };
-  const _cl=computeLife; computeLife=function(ch){ const r=_cl(ch); if(!r.dead){ const p=foodPen(today()); if(p){ r.hp=Math.max(0, r.hp-p); if(r.hp<=0 && bestRunOn(today())<5){ r.dead=true; r.deathDate=today(); r.deadDays.add(today()); } } } return r; };
+  const _cl=computeLife; computeLife=function(ch){ const r=_cl(ch); if(!r.dead){ const p=foodPen(today()); if(p){ r.hp=Math.max(0, r.hp-p); if(r.hp<=0 && !reviveOn(today())){ r.dead=true; r.deathDate=today(); r.deadDays.add(today()); } } } return r; };
   const _xp=gameXP; gameXP=function(s){ const r=_xp(s); let v=0; const t=today();
     Object.keys(fitData.days||{}).forEach(d=>{ if(!gameStart || d<gameStart || d>t) return; const D=fitData.days[d]; if(D.ans) v+=5; if(D.done) v+=30; v+=mealsOn(d)*5; v-=badCount(d)*15; if(mealsOn(d)>=2 && !badCount(d)) v+=10; });
     r.parts['Físico y comida']=v; r.total+=v; return r; };
@@ -8064,7 +8076,7 @@ function weightRate(){
 let FIT_TAB='hoy';
 function openFisico(tab, keep){
   FIT_TAB=tab||FIT_TAB||'hoy'; const t=today(), D=fitPeek(t)||{};
-  const tabs=[['hoy','Entreno'],['plan','Plan'],['peso','Peso'],['comida','Comida'],['metas','Metas']].map(([k,n])=>`<button class="ft-tab ${FIT_TAB===k?'on':''}" data-ft="${k}">${n}</button>`).join('');
+  const tabs=[['hoy','Entreno'],['plan','Plan'],['peso','Peso'],['metas','Metas']].map(([k,n])=>`<button class="ft-tab ${FIT_TAB===k?'on':''}" data-ft="${k}">${n}</button>`).join('');
   const body = FIT_TAB==='plan'?fitProgramaHTML() : FIT_TAB==='peso'?fitPesoHTML() : FIT_TAB==='comida'?fitComidaHTML() : FIT_TAB==='metas'?fitMetasHTML() : (D.plan?fitPlanHTML(D):fitAskHTML());
   openSheet('Tu físico', `<div class="ft-tabs">${tabs}</div>${body}`, keep);
   const sb=document.getElementById('wSheetBody');
@@ -8579,6 +8591,7 @@ async function initAll(){
   antiLog = await loadJSON('game13-anti', {}) || {}; reactLog = await loadJSON('game13-react', {}) || {}; planMap = await loadJSON('game13-plan', null);
   bodyScans = await loadJSON('game13-scan', []); if(!Array.isArray(bodyScans)) bodyScans=[];
   wbLog = await loadJSON('game14-wb', {}) || {};
+  c6Log = await loadJSON('game16-c6', {water:{}, clean:{}}) || {water:{}, clean:{}}; c6Log.water=c6Log.water||{}; c6Log.clean=c6Log.clean||{};
   { const old=addDaysStr(today(),-21); let ch=false; Object.keys(fitData.days||{}).forEach(d=>{ if(d<old) (fitData.days[d].food||[]).forEach(f=>{ if(f.thumb){ f.thumb=null; ch=true; } }); }); if(ch) saveJSON('game8-fit', fitData); }
   { const m=await loadValue('game9-mode',''); POCKET=true; }
   // v5: tu personaje se parece a ti (una sola vez, luego lo puedes cambiar en Yo)
@@ -8666,7 +8679,7 @@ function openEmergencia(){
       <div class="ft-t">${on?'Hoy es un día especial':'¿Hoy no es un día normal?'}</div>
       <div class="ft-s">Para días con salida familiar, imprevistos o viaje. El juego no te castiga por no hacer tu rutina completa: hoy solo cuenta lo esencial.</div></div>
     <div class="w-sec">Hoy solo tienes que:</div>
-    ${['Pesarte en la mañana','8,000 pasos (donde sea: plaza, calle, lo que haya)','Comer lo mejor posible y cero azúcar','20 min de movimiento si se puede (caminata rápida, lagartijas, lo que haya)','Dormir 7 horas'].map(x=>`<div class="w-xprow"><span>${x}</span><b>✓</b></div>`).join('')}
+    ${((typeof C6on==='function'&&C6on(t))?C6_EMERG:['Pesarte en la mañana','8,000 pasos (donde sea: plaza, calle, lo que haya)','Comer lo mejor posible y cero azúcar','20 min de movimiento si se puede (caminata rápida, lagartijas, lo que haya)','Dormir 7 horas']).map(x=>`<div class="w-xprow"><span>${x}</span><b>✓</b></div>`).join('')}
     <div class="w-note">Los castigos por refresco, postre o chatarra siguen activos: día especial no es día libre de azúcar. ${wk>=2 && !on?`Ojo: ya llevas ${wk} días especiales esta semana. Más de 2 por semana ya no es emergencia, es excusa.`:''}</div>
     ${on?`<div class="w-sec">Motivo</div><div class="w-note">${esc((emergLog[t]||{}).reason||'Sin motivo')}</div>
       <button class="w-go solid wide" id="emgOff" style="margin-top:8px;">Quitar: hoy sí puedo con todo</button>`
@@ -8965,12 +8978,12 @@ function renderHoy(keep){
     ${hero}
     ${typeof wbCardHTML==='function'?wbCardHTML():''}${typeof antiLiveHTML==='function'?antiLiveHTML():''}${stageCardHTML()}${typeof reactHTML==='function'?reactHTML():''}
     ${emg?`<div class="a-emg"><b>DÍA ESPECIAL${emergLog[t].reason?' · '+esc(emergLog[t].reason).toUpperCase():''}</b>Plan de emergencia activo: hoy solo cuenta lo esencial. Mañana vuelves con todo.</div>`:''}
-    ${objs}
+    ${C6on(t)?c6HTML(t,res)+objs:`${objs}
     ${sec(emg?'LO ESENCIAL DE HOY':'FÍSICO', cnt(mf), mf.length, 'var(--au)')}
     <div class="a-list">${fis.join('')}${food}${macros}</div>
     ${!emg && P.t==='K'?`<div class="d-note">Hoy es descanso activo: sin pesas. Tus pasos, tu comida y tu sueño son el entreno.</div>`:''}
     ${din.length?sec('DINERO', cnt(md), md.length, 'var(--mint)')+`<div class="a-list">${din.join('')}</div>`:''}
-    ${ext.length?sec('EXTRA', cnt(res.m.filter(x=>!x.g&&!emg)), ext.length, '#e6e6e6')+`<div class="a-list">${ext.join('')}</div>`:''}
+    ${ext.length?sec('EXTRA', cnt(res.m.filter(x=>!x.g&&!emg)), ext.length, '#e6e6e6')+`<div class="a-list">${ext.join('')}</div>`:''}`}
     <div class="d-note">Con 80 % o más de tus misiones el día cuenta para subir de etapa. Día completo: +10 de vida; con menos de la mitad pierdes 15${shieldsOn(t)?', salvo que te quede escudo esta semana':''}.</div>
     ${flash?`<details class="a-det"><summary>RETOS RELÁMPAGO · ${fl.filter(x=>x.claimed).length}/${fl.length}</summary>${flash}<div style="height:8px"></div></details>`:''}
     <div style="height:14px"></div>${monkCardHTML()}${typeof wbCtaHTML==='function'?wbCtaHTML():''}${typeof antiCtaHTML==='function'?antiCtaHTML():''}
@@ -10175,7 +10188,7 @@ function wbRun(keep){
     return;
   }
   const x=wbStepView(e.steps[c]), st=e.steps[c], T=st.tStart||0, rem=x.min?x.min*60000-(Date.now()-T):0, AR={fisico:'FÍSICO',negocio:'NEGOCIOS',comida:'COMIDA',mente:'ARRANQUE'};
-  const goL={peso:'Pesarme', entreno:'Abrir entreno', pasos:'Poner pasos', comida:'Abrir comida', cartera:'Abrir cartera', drop:'Abrir tienda'}[x.go||''];
+  const goL={peso:'Pesarme', entreno:'Abrir entreno', pasos:'Poner pasos', cartera:'Abrir cartera', drop:'Abrir tienda', leer:'Registrar páginas', agua:'+½ L de agua'}[x.go||''];
   openSheet('Welcome back', `
     ${e.msg||e.text?`<div class="wb-msg">${e.msg?esc(e.msg):`Tu situación: “${esc(e.text)}”`}</div>`:''}
     <div class="wb-dots">${e.steps.map((s,i)=>`<i class="${s.done?'ok':i===c?'cur':''}"></i>`).join('')}</div>
@@ -10195,7 +10208,7 @@ function wbRun(keep){
   $('wbSkip').onclick=()=>{ const left=e.steps.filter(s=>!s.done).length; if(left<=1 && e.steps.filter(s=>s.done===1).length<2){ worldToast('Este no se salta', 'Hazlo aunque sea en su versión fácil'); return; } mark(2); };
   if($('wbEasy')) $('wbEasy').onclick=()=>{ st.easyOn=1; st.tStart=0; wbSave(); wbRun(true); };
   if($('wbTimerGo')) $('wbTimerGo').onclick=()=>{ st.tStart=Date.now(); wbSave(); wbRun(true); };
-  if($('wbGoTo')) $('wbGoTo').onclick=()=>{ const g=x.go; if(g==='peso') runRoutineStep('weigh'); else if(g==='entreno') goFisico('hoy'); else if(g==='pasos') askSteps(); else if(g==='comida') goFisico('comida'); else if(g==='cartera') openNegocios(); else if(g==='drop') goDinero('drop'); };
+  if($('wbGoTo')) $('wbGoTo').onclick=()=>{ const g=x.go; if(g==='peso') runRoutineStep('weigh'); else if(g==='entreno') goFisico('hoy'); else if(g==='pasos') askSteps(); else if(g==='leer') openPages(); else if(g==='agua') c6Water(500); else if(g==='cartera') openNegocios(); else if(g==='drop') goDinero('drop'); };
   $('wbRedo').onclick=()=>openWelcome(true, true);
   if(x.min && T && rem>0) _wbIv=setInterval(()=>{ const el=document.getElementById('wbTimer'), ti=document.getElementById('wSheetTitle'); if(!el || !ti || ti.textContent!=='Welcome back'){ clearInterval(_wbIv); return; } const r=x.min*60000-(Date.now()-T); if(r<=0){ clearInterval(_wbIv); try{ navigator.vibrate && navigator.vibrate([200,100,200]); }catch(_){} worldToast('Tiempo cumplido', 'Marca listo y sigue'); wbRun(true); return; } el.textContent=fmtMS(r); }, 1000);
 }
@@ -10306,11 +10319,12 @@ function dblDoneWeek(){ const wk=mondayOf(today()); let n=0; for(let i=0;i<7;i++
 function sleepToday(){ const s=sleepLog.find(e=>e.date===today()); return s ? +s.hours : null; }
 function wantDay(w){ return /^d[0-6]$/.test(w||'') ? +w.slice(1) : null; }
 
-function designHeavy(a, ses){
+function designHeavy(a, ses, extra){
   a=Object.assign(fitDefaults(), a||{});
   const wd=wantDay(a.want)!=null ? wantDay(a.want) : gDay(today()).getUTCDay(), Pd=PROG15[wd]||PROG15[1], dbl=+a.ses===2;
   let it, S;
-  if(Pd.dbl){ if(dbl){ S=ses===2?Pd.s2:Pd.s1; it=S.it.slice(); } else { S=Pd.s1; it=Pd.s1.it.concat(Pd.s2.it.filter(x=>['fst','calf','abs'].includes(x[0]) && !Pd.s1.it.some(y=>y[0]===x[0]))); } }
+  if(extra && ses===2){ S=Pd.s2; it=Pd.s2.it.slice(); }
+  else if(Pd.dbl){ if(dbl){ S=ses===2?Pd.s2:Pd.s1; it=S.it.slice(); } else { S=Pd.s1; it=Pd.s1.it.concat(Pd.s2.it.filter(x=>['fst','calf','abs'].includes(x[0]) && !Pd.s1.it.some(y=>y[0]===x[0]))); } }
   else { if(dbl){ if(ses===1){ S={n:Pd.s1.n, f:Pd.s1.f, it:Pd.s1.it.filter(x=>x[0]==='top'||x[0]==='c')}; } else { S=Pd.s2; it=Pd.s1.it.filter(x=>!['top','c'].includes(x[0])).concat(Pd.s2.it.filter(x=>x[0]==='abs')); } it=it||S.it.slice(); } else { S=Pd.s1; it=Pd.s1.it.slice(); } }
   const notes=[], low=a.energy==='baja', sport=a.other && a.other!=='nada';
   if(sport && Pd.legs && ses===1){ it=it.filter(x=>x[0]!=='fst'); notes.push('Hoy también tienes deporte: pierna sin FST-7 para no pasarte de volumen.'); }
@@ -10362,6 +10376,7 @@ bindAsk=function(){
   const sb=document.getElementById('wSheetBody');
   sb.querySelectorAll('[data-q]').forEach(g=>g.querySelectorAll('.w-chip').forEach(b=>b.addEventListener('click',()=>{ g.querySelectorAll('.w-chip').forEach(x=>x.classList.remove('on')); b.classList.add('on'); })));
   document.getElementById('ftDesign').onclick=()=>{ const a={}; sb.querySelectorAll('[data-q]').forEach(g=>{ const on=g.querySelector('.w-chip.on'); a[g.dataset.q]=on?on.dataset.v:fitDefaults()[g.dataset.q]; });
+    if(wantDay(a.want)==null && (PROG15[gDay(today()).getUTCDay()]||{}).rest && +a.ses===2 && a.where==='gym') a.want='d1';
     const D=fitDay(), wd=wantDay(a.want)!=null?wantDay(a.want):gDay(today()).getUTCDay(), heavy=a.where==='gym' && a.mode==='hiper' && !(PROG15[wd]||{}).rest;
     D.ans=a; D.sets={}; D.done=false; D.doneAt=0;
     if(heavy){ D.ses=+a.ses===2?2:1; D.plan=designHeavy(a,1); D.s2=D.ses===2?{plan:designHeavy(a,2), sets:{}, done:false}:null; }
@@ -10508,6 +10523,235 @@ fitProgramaHTML=function(){
 (function(){ const _bp=bindPrograma; bindPrograma=function(){ _bp.apply(this, arguments); const sb=document.getElementById('wSheetBody');
   sb.querySelectorAll('[data-dbl]').forEach(b=>b.onclick=()=>{ const wd=+b.dataset.dbl; let v=dblDays(); v=v.includes(wd)?v.filter(x=>x!==wd):v.concat(wd).sort(); fitData.dbl=v; fitSave(); openFisico('plan', true); });
   const m=document.getElementById('msGo'); if(m) m.onclick=()=>openMedidas(); }; })();
+</script>
+<style>
+  /* ============ v16 · tus 6 básicos y GAME OVER con 3 salidas ============ */
+  .c6-h{display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin:20px 2px 8px;}
+  .c6-h b{display:block; font-family:'Oswald',sans-serif; font-weight:500; font-size:13px; letter-spacing:0.16em; color:#fff;} .c6-h div span{display:block; font-size:12px; color:#8a8a8a; margin-top:3px;}
+  .c6-h em{font-style:normal; font-family:'Oswald',sans-serif; font-weight:500; font-size:30px; line-height:1; color:#fff;} .c6-h em span{font-size:14px; color:#7c7c7c;}
+  .c6-bar{display:grid; grid-template-columns:repeat(6,1fr); gap:4px; margin:0 2px 10px;} .c6-bar i{height:4px; border-radius:3px; background:rgba(255,255,255,0.1);} .c6-bar i.on{background:var(--acc);}
+  .c6-pg, .c6-sl{margin-top:12px;} .c6-pg .w-chip.on, .c6-sl .w-chip.on{background:var(--acc) !important; border-color:var(--acc) !important; color:#fff !important;}
+  .dl-k{color:var(--acc) !important;}
+  .dead-lock:not(.revived) .dl-big{background:linear-gradient(180deg,#fff, var(--acc) 72%, #4a070c) !important; -webkit-background-clip:text !important; background-clip:text !important;}
+  .dead-lock.show:not(.mini){align-items:flex-start;}
+  .dl-opts{display:grid; gap:10px; margin-top:18px; text-align:left;}
+  .dl-op{border-radius:18px; padding:14px; background:rgba(0,0,0,0.5); border:1px solid rgba(255,255,255,0.12);} .dl-op.on{border-color:rgba(var(--acc-rgb),0.65);}
+  .dl-oh{display:flex; align-items:center; gap:12px;} .dl-oi{flex-shrink:0; width:42px; height:42px; border-radius:13px; display:flex; align-items:center; justify-content:center; background:rgba(var(--acc-rgb),0.16); color:#fff;} .dl-oi svg{width:22px; height:22px;}
+  .dl-oh > div{flex:1; min-width:0;} .dl-oh > div b{display:block; font-family:'Oswald',sans-serif; font-weight:500; font-size:18px; color:#fff;} .dl-oh > div span{display:block; font-size:11.5px; color:#a99c9a; margin-top:2px;} .dl-oh .dl-oi{display:flex !important;}
+  .dl-oh em{font-style:normal; font-family:'Oswald',sans-serif; font-weight:500; font-size:24px; color:#fff; white-space:nowrap;} .dl-oh em small{font-size:12px; color:#8c7c7a; margin-left:2px;}
+  .dl-ob{display:block; position:relative; height:5px; border-radius:5px; background:rgba(255,255,255,0.1); margin-top:12px; overflow:hidden;} .dl-ob s{position:absolute; left:0; top:0; bottom:0; border-radius:5px; background:var(--acc);}
+  .dl-oa{display:flex; gap:8px; margin-top:12px;} .dl-btn{flex:1; border-radius:12px; padding:12px 10px; border:1px solid rgba(255,255,255,0.22); background:transparent; color:#fff; font-family:'Oswald',sans-serif; font-size:15px; cursor:pointer;} .dl-btn.pri{background:#fff; color:#0a0a0a; border-color:#fff;}
+  .dl-op .dl-form{margin-top:12px;} .dl-op .dl-runs{margin-top:10px; justify-content:flex-start;}
+  .dead-lock.show.mini{inset:auto 10px auto 10px !important; top:calc(10px + env(safe-area-inset-top,0px)) !important; bottom:auto !important; padding:0 !important; background:none !important; display:block !important; overflow:visible !important; z-index:70;}
+  .dl-mini{display:flex; align-items:center; gap:10px; padding:10px 10px 10px 14px; border-radius:16px; background:rgba(16,4,6,0.97); border:1px solid rgba(var(--acc-rgb),0.65); box-shadow:0 12px 32px rgba(0,0,0,0.65); text-align:left;}
+  .dl-mini > i{flex-shrink:0; width:8px; height:8px; border-radius:50%; background:var(--acc); box-shadow:0 0 10px var(--acc);} .dl-mini > div{flex:1; min-width:0;}
+  .dl-mini b{display:block; font-family:'Oswald',sans-serif; font-weight:500; font-size:12.5px; letter-spacing:0.16em; color:#fff;} .dl-mini span{display:block; font-size:11.5px; color:#c9b9b7; margin-top:1px;}
+  .dl-mini button{flex-shrink:0; border-radius:10px; padding:9px 12px; background:#fff; color:#0a0a0a; border:0; font-family:'Oswald',sans-serif; font-size:13px; cursor:pointer;}
+</style>
+<script>/* =====================================================================
+   v16: TU DÍA SON 6 BÁSICOS
+   3 litros de agua · 10 páginas · 2 h de Deep Work · 1 h de gym ·
+   comer limpio · dormir 7 h o más. Sin registro de comida.
+   Para revivir: 50 páginas, 5 km sin parar o doble sesión.
+===================================================================== */
+const C6_EMERG = ['2 litros de agua','5 páginas','1 hora de Deep Work','20 minutos de movimiento','Comer limpio','Dormir 7 horas'];
+const C6_LIST = ['3 litros de agua','10 páginas de lectura','2 horas de Deep Work','1 hora de gym (domingo: 1 hora de movimiento)','Comer limpio: sin refresco, postre ni chatarra','Dormir 7 horas o más'];
+const C6_SVG = {
+  agua:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5s-6 6.6-6 11a6 6 0 0 0 12 0c0-4.4-6-11-6-11z"/></svg>',
+  leer:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5c3-1 6-1 9 1 3-2 6-2 9-1v13c-3-1-6-1-9 1-3-2-6-2-9-1z"/><path d="M12 6.5v13"/></svg>',
+  run:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="14.5" cy="4.5" r="1.8"/><path d="M8 21l3-5 3 2 1-6 3 3h2"/><path d="M6 11l3-3h4l-2 4"/></svg>',
+  gym:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg>',
+};
+function fmtL(v){ v=Math.round((+v||0)*10)/10; return String(v).replace('.',',').replace(/,0$/,'')+' L'; }
+function c6Save(){ saveJSON('game16-c6', c6Log); scheduleGameCheck(); }
+function c6Water(ml){
+  const t=today(), cur=Math.round(waterOn(t)*1000), nv=Math.max(0, Math.min(8000, cur+ml));
+  c6Log=Object.assign({}, c6Log, {water:Object.assign({}, c6Log.water||{}, {[t]:nv})});
+  if(ml<0){ try{ const D=fitPeek(t); if(D && (+D.water||0)*1000>nv){ D.water=nv/1000; fitSave(); } }catch(e){} }
+  const tk=(tasksDone[t]||{}).agua; if(nv>=3000 && !tk){ tasksDone[t]=Object.assign({}, tasksDone[t]||{}, {agua:true}); saveJSON('game3-tasks', tasksDone); } else if(nv<3000 && tk){ tasksDone[t]=Object.assign({}, tasksDone[t]||{}, {agua:false}); saveJSON('game3-tasks', tasksDone); }
+  c6Save(); worldToast(`${fmtL(nv/1000)} de 3 L`, nv>=3000?'Agua del día cumplida':'Sigue: medio litro a la vez');
+  try{ if(W && W.avatar && currentScreen==='world' && ml>0) setPose(W.avatar,'drink',2); }catch(e){}
+  hoyRefresh();
+}
+function c6Clean(){ const t=today(), on=!cleanOn(t); const cl=Object.assign({}, c6Log.clean||{}); if(on) cl[t]=Date.now(); else delete cl[t]; c6Log=Object.assign({}, c6Log, {clean:cl}); c6Save(); worldToast(on?'Comiste limpio · +20 XP':'Quitado', on?'Así se baja la grasa':'Márcalo cuando lo cumplas'); hoyRefresh(); }
+
+/* ---------- las 6 misiones ---------- */
+function c6Missions(d){
+  const E=emergOn(d), wd=gDay(d).getUTCDay(), Wt=E?2:3, Pg=E?5:10, Dw=E?1:2, w=waterOn(d), pg=pagesOn(d), dw=deepOn(d);
+  const P=(typeof PROG15!=='undefined' && PROG15[wd]) || {}, sl=sleepLog.find(e=>e.date===d);
+  let gym;
+  if(E) gym={id:'gym', g:'f', name:'20 minutos de movimiento', xp:'+20', done: retoGymDone(d) || cardioMin(d)>=20, sub:'Caminata rápida, lagartijas o lo que se pueda'};
+  else if(P.rest) gym={id:'gym', g:'f', name:'1 hora de movimiento', xp:'+30', done: retoGymDone(d) || cardioMin(d)>=60 || stepsOn(d)>=10000, sub:'Domingo de descanso activo: caminar, correr o movilidad'};
+  else { const D=fitPeek(d), dbl=(typeof isDoubleDay==='function') && isDoubleDay(d), n=D&&D.s2&&D.s2.done?2:D&&D.done?1:0;
+    gym={id:'gym', g:'f', name:'1 hora de gym', xp:'+60', done: retoGymDone(d), sub:`${P.n||'Tu entreno'}${dbl?` · doble sesión ${n}/2`:''}`}; }
+  return [
+    {id:'agua', g:'f', name:`${Wt} litros de agua`, xp:'+15', done: w>=Wt, sub:`${fmtL(w)} de ${Wt} L`},
+    {id:'leer', g:'m', name:`${Pg} páginas`, xp:'+25', done: pg>=Pg, sub:`${pg} de ${Pg} páginas`},
+    {id:'deep', g:'d', name: Dw===1?'1 hora de Deep Work':`${Dw} horas de Deep Work`, xp:'+40', done: dw>=Dw, sub:`${fmtHours(dw)} de ${Dw} h`},
+    gym,
+    {id:'limpio', g:'f', name:'Comer limpio', xp:'+20', done: cleanOn(d), sub:'Sin refresco, sin postre, sin chatarra. Márcalo en la noche'},
+    {id:'sleep', g:'f', name:'Dormir 7 h o más', xp:'+25', done: sleptOn(d), sub: sl?`Dormiste ${String(sl.hours).replace('.',',')} h`:'Regístralo al despertar'},
+  ];
+}
+(function(){ const _dm=dayMissions; dayMissions=function(d){ if(d>=C6_FROM) return c6Missions(d); return _dm.apply(this, arguments); }; })();
+
+/* ---------- Hoy: la lista de 6 ---------- */
+function c6HTML(t, res){
+  const m=res.m, dn=m.filter(x=>x.done).length, emg=emergOn(t), wd=gDay(t).getUTCDay(), P=(typeof PROG15!=='undefined' && PROG15[wd])||{};
+  const B={
+    agua:`<button class="a-btn sm" data-c6="agua-">−</button><button class="a-btn pri" data-c6="agua+">+½ L</button>`,
+    leer:`<button class="a-btn pri" data-c6="leer">+ Páginas</button>`,
+    deep:`<button class="a-btn sm" data-pq="deep">+1 h</button><button class="a-btn" data-pm="deep">▶</button>`,
+    gym: emg||P.rest ? `<button class="a-btn pri" data-c6="walk">▶ Caminar</button>` : `<button class="a-btn pri" data-c6="gym">Mi entreno</button>`,
+    limpio:`<button class="a-btn pri" data-c6="limpio">Cumplí</button>`,
+    sleep:`<button class="a-btn pri" data-c6="sleep">Registrar</button>`,
+  };
+  const rows=m.map(x=>hoyRow({name:x.name, sub:[x.done?'':x.xp+' XP', x.sub].filter(Boolean).join(' · '), done:x.done, xp:x.xp, main:'c6:'+x.id, btn:B[x.id]||''})).join('');
+  return `<div class="c6-h"><div><b>${emg?'LO ESENCIAL DE HOY':'TU DÍA'}</b><span>${dn===m.length?'Día completo: +10 de vida':`Cumple las ${m.length} y el día es tuyo`}</span></div><em>${dn}<span>/${m.length}</span></em></div>
+    <div class="c6-bar">${m.map(x=>`<i class="${x.done?'on':''}"></i>`).join('')}</div>
+    <div class="a-list">${rows}</div>`;
+}
+function bindC6(){
+  const body=document.getElementById('wSheetBody'); if(!body || !body.querySelector('.c6-h')) return;
+  body.querySelectorAll('[data-c6]').forEach(b=>b.onclick=(ev)=>{ ev.stopPropagation(); const k=b.dataset.c6;
+    if(k==='agua+') return c6Water(500); if(k==='agua-') return c6Water(-250); if(k==='leer') return openPages(); if(k==='limpio') return c6Clean();
+    if(k==='sleep') return openSleep6(); if(k==='gym') return goFisico('hoy'); if(k==='walk') return startSession('caminar'); });
+  body.querySelectorAll('[data-am^="c6:"]').forEach(b=>b.onclick=()=>{ const k=b.dataset.am.slice(3);
+    if(k==='agua') return c6Water(500); if(k==='leer') return openPages(); if(k==='deep') return goDinero('vantia'); if(k==='gym') return goFisico('hoy'); if(k==='limpio') return c6Clean(); if(k==='sleep') return openSleep6(); });
+}
+(function(){ const _rh=renderHoy; renderHoy=function(){ const r=_rh.apply(this, arguments); try{ bindC6(); }catch(e){} return r; }; })();
+
+/* ---------- registrar páginas ---------- */
+function openPages(){
+  const t=today(), pg=pagesOn(t), list=(readingLog||[]).map((e,i)=>({e,i})).filter(x=>x.e.date===t && (+x.e.pages||0)>0);
+  const dead=(()=>{ try{ return deadState().dead; }catch(e){ return false; } })();
+  openSheet('Lectura', `<div class="x-hero"><div class="x-k">HOY · ${pg} ${pg===1?'PÁGINA':'PÁGINAS'}</div><div class="x-t">¿Cuántas páginas leíste?</div>
+      <div class="x-s">${dead?`Estás sin vida: <b>50 páginas hoy</b> te reviven. Llevas ${pg}.`:`Tu meta del día son <b>10</b>.${pg>=10?' Ya la cumpliste.':` Te faltan ${10-pg}.`}`}</div>
+      <div class="x-bar"><i style="width:${Math.min(100, pg/(dead?50:10)*100)}%"></i></div></div>
+    <div class="w-chips c6-pg">${[5,10,20,30,50].map(n=>`<button type="button" class="w-chip" data-pg="${n}">+${n}</button>`).join('')}</div>
+    <div class="w-form"><label>Páginas que leíste ahora<input type="number" id="pgN" inputmode="numeric" min="1" max="600" placeholder="10"></label>
+      <label>Libro (opcional)<input type="text" id="pgB" maxlength="80" value="${esc((typeof currentBook!=='undefined' && currentBook)||'')}" placeholder="¿Qué estás leyendo?"></label>
+      <button class="w-go solid wide" id="pgSave">Guardar páginas</button></div>
+    ${list.length?`<div class="o-h"><b>HOY</b><span>toca × para borrar</span></div><div class="a-list">${list.map(x=>`<div class="a-row done"><i class="a-ck">${CK_SVG}</i><div class="a-main" style="cursor:default"><b>${x.e.pages} páginas</b><span>${esc(x.e.book||'Lectura')}</span></div><button class="a-btn sm" data-pgdel="${x.i}">×</button></div>`).join('')}</div>`:''}`);
+  const $=id=>document.getElementById(id);
+  document.querySelectorAll('[data-pg]').forEach(b=>b.onclick=()=>{ $('pgN').value=b.dataset.pg; document.querySelectorAll('[data-pg]').forEach(x=>x.classList.toggle('on', x===b)); });
+  $('pgSave').onclick=()=>{ const n=parseInt($('pgN').value)||0; if(n<1 || n>600){ worldToast('Pon cuántas páginas leíste', 'Un número del 1 al 600'); $('pgN').focus(); return; }
+    const book=($('pgB').value||'').trim()||(typeof currentBook!=='undefined' && currentBook)||'Lectura';
+    readingLog.push({date:today(), book, pages:n, minutes:0, note:''}); saveJSON('reading-log', readingLog);
+    const now=pagesOn(today()); worldToast(`+${n} páginas · llevas ${now}`, now>=50?'50 páginas: con esto se revive':now>=10?'Lectura del día cumplida':`Te faltan ${10-now} para las 10`);
+    scheduleGameCheck(); setTimeout(()=>{ try{ renderDeadLock(); }catch(e){} }, 300);
+    if(typeof POCKET!=='undefined' && POCKET) pocketTab('hoy'); else openHoy(); };
+  document.querySelectorAll('[data-pgdel]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.pgdel; if(b.dataset.arm!=='1'){ b.dataset.arm='1'; b.textContent='¿Borrar?'; return; } readingLog.splice(i,1); saveJSON('reading-log', readingLog); scheduleGameCheck(); openPages(); });
+}
+/* ---------- registrar sueño rápido ---------- */
+function openSleep6(){
+  const t=today(), cur=sleepLog.find(e=>e.date===t);
+  openSheet('Sueño', `<div class="x-hero"><div class="x-k">TU NOCHE · AL DESPERTAR</div><div class="x-t">¿Cuántas horas dormiste?</div><div class="x-s">${cur?`Ya registraste <b>${cur.hours} h</b>. Si te equivocaste, cámbialo.`:'La meta son 7 horas o más. Regístralo en cuanto te levantes.'}</div></div>
+    <div class="w-chips c6-sl">${[5,6,6.5,7,7.5,8,8.5,9].map(h=>`<button type="button" class="w-chip ${cur&&+cur.hours===h?'on':''}" data-sl="${h}">${String(h).replace('.',',')} h</button>`).join('')}</div>
+    <div class="w-form"><label>¿A qué hora te despertaste?<input type="time" id="slW" value="${cur&&cur.wake||(()=>{ const n=new Date(); return String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0'); })()}"></label>
+      <button class="w-go solid wide" id="slSave">Guardar mi noche</button></div>`);
+  let sel=cur?+cur.hours:0; const $=id=>document.getElementById(id);
+  document.querySelectorAll('[data-sl]').forEach(b=>b.onclick=()=>{ sel=+b.dataset.sl; document.querySelectorAll('[data-sl]').forEach(x=>x.classList.toggle('on', x===b)); });
+  $('slSave').onclick=()=>{ if(!sel){ worldToast('Elige cuántas horas dormiste',''); return; }
+    const wk=$('slW').value||'07:00', [h,m]=wk.split(':').map(Number), bm=((h*60+m-Math.round(sel*60))%1440+1440)%1440, bed=String(Math.floor(bm/60)).padStart(2,'0')+':'+String(bm%60).padStart(2,'0');
+    sleepLog=sleepLog.filter(e=>e.date!==t); sleepLog.push({date:t, bed, wake:wk, hours:sel, quality:4}); sleepLog.sort((a,b)=>a.date.localeCompare(b.date)); saveJSON('sleep-log', sleepLog); scheduleGameCheck();
+    worldToast(`Dormiste ${String(sel).replace('.',',')} h`, sel>=SLEEP_GOAL?'Sueño del día cumplido':'Hoy a la cama más temprano'); if(typeof POCKET!=='undefined' && POCKET) pocketTab('hoy'); else openHoy(); };
+}
+
+/* ---------- sin comida: fuera la pestaña, las fotos y los castigos ---------- */
+(function(){ const _of=openFisico; openFisico=function(tab, keep){ if(tab==='comida') tab='hoy'; if(typeof FIT_TAB!=='undefined' && FIT_TAB==='comida') FIT_TAB='hoy'; return _of.call(this, tab, keep); }; })();
+(function(){ const _fp=foodPen; foodPen=function(d){ if(C6on(d)) return 0; return _fp.apply(this, arguments); }; })();
+for(let i=FLASH.length-1;i>=0;i--) if(FLASH[i].id==='f_nutri') FLASH.splice(i,1);
+REACT.splice(0, REACT.length,
+  {k:'agua',   ids:['agua'],   name:'Agua',          mini:'Toma 1 litro antes de que acabe la siguiente hora', auto:d=>waterOn(d)>=1},
+  {k:'leer',   ids:['leer'],   name:'Lectura',       mini:'Lee 3 páginas, nada más. Abre el libro', auto:d=>pagesOn(d)>=3},
+  {k:'deep',   ids:['deep'],   name:'Deep Work',     mini:'25 minutos sin celular', auto:d=>deepOn(d)>=0.4},
+  {k:'mov',    ids:['gym'],    name:'Entrenar',      mini:'20 minutos: caminata rápida o lagartijas y sentadillas', auto:d=>retoGymDone(d)||cardioMin(d)>=20},
+  {k:'limpio', ids:['limpio'], name:'Comer limpio',  mini:'Tu siguiente comida: proteína y verdura, con agua', auto:null},
+  {k:'sueno',  ids:['sleep'],  name:'Sueño',         mini:'Hoy a la cama antes de las 11, sin celular en la cama', auto:null});
+(function(){ const _br=bindReact; bindReact=function(){ const r=_br.apply(this, arguments); const body=document.getElementById('wSheetBody'); if(body) body.querySelectorAll('[data-rxgo]').forEach(b=>{ const k=b.dataset.rxgo; const f={agua:()=>c6Water(500), leer:()=>openPages(), deep:()=>startSession('deep'), mov:()=>goFisico('hoy')}[k]; if(f) b.onclick=f; }); return r; }; })();
+(function(){ const _sl=stageList; stageList=function(S){ if(C6on(today())) return C6_LIST.slice(); return _sl.apply(this, arguments); }; })();
+(function(){ const _ma=monkAuto; monkAuto=function(id, d){ if(id==='agua' && waterOn(d)>=3.8) return true; if(id==='dieta' && cleanOn(d)) return true; return _ma.apply(this, arguments); };
+  const it=MONK_ITEMS.find(x=>x[0]==='dieta'); if(it) it[2]='Se marca sola si marcas comer limpio'; const ag=MONK_ITEMS.find(x=>x[0]==='agua'); if(ag) ag[2]='Se marca sola con 3,8 L en tu lista de hoy'; })();
+(function(){ const _xp=gameXP; gameXP=function(s){ const r=_xp(s), t=today(); let v=0; Object.keys((c6Log||{}).clean||{}).forEach(d=>{ if(d<=t) v+=20; }); if(v){ r.parts['Comer limpio']=v; r.total+=v; } return r; }; XP_RULES.push(['Comer limpio (por día)','+20'], ['3 litros de agua','+15 (tarea de agua)']); })();
+
+/* ---------- Welcome back con tus 6 básicos ---------- */
+(function(){ const _wp=wbPlan; wbPlan=function(sit, area){ const t=today(); if(!C6on(t)) return _wp.apply(this, arguments);
+  const h=wbHH(), left=Math.max(0, 22.5-h), ms=dayMissions(t), pend=new Set(ms.filter(m=>!m.done).map(m=>m.id)), wd=gDay(t).getUTCDay(), P=(typeof PROG15!=='undefined' && PROG15[wd])||{};
+  const fis=[], neg=[], men=[], com=[];
+  if(pend.has('agua')) fis.push({k:'agua', a:'fisico', t:'Toma medio litro de agua', s:`Llevas ${fmtL(waterOn(t))} de 3 L. Llena tu botella y tómala ahora.`, go:'agua', easy:{t:'Toma un vaso de agua', s:'Uno solo.'}});
+  if(pend.has('gym')) fis.push(P.rest ? {k:'gym', a:'fisico', t:'Sal a caminar 30 minutos', s:'Domingo de descanso activo: tu hora de movimiento.', min:30, easy:{t:'Camina 10 minutos', s:'Lo que sea es más que nada.', min:10}}
+    : left>=2.5 && sit!=='poco' ? {k:'gym', a:'fisico', t:'Al gym: tu sesión de hoy', s:`Hoy toca ${String(P.n||'tu entreno').toLowerCase()}. Empieza por el primer ejercicio.`, min:60, go:'entreno', easy:{t:'Entreno corto: los 3 primeros ejercicios', s:'30 minutos y te vas.', min:30}}
+    : {k:'gym', a:'fisico', t:'20 minutos en casa', s:'4 rondas: 15 sentadillas, 10 lagartijas y 30 s de plancha.', min:20, easy:{t:'5 minutos de sentadillas y lagartijas', s:'Las que salgan.', min:5}});
+  if(pend.has('leer')) men.push({k:'leer', a:'mente', t:'Lee 10 páginas', s:`Llevas ${pagesOn(t)}. El celular en otro cuarto, solo el libro.`, min:20, go:'leer', easy:{t:'Lee 3 páginas', s:'Abre el libro, nada más.', min:5}});
+  if(pend.has('deep')) neg.push({k:'deep', a:'negocio', t:'50 minutos de Deep Work', s:`Llevas ${fmtHours(deepOn(t))} de 2 h. Un bloque, el celular lejos.`, min:50, easy:{t:'25 minutos de Deep Work', s:'Un pedacito cuenta.', min:25}});
+  if(pend.has('limpio') && h<21) com.push({k:'meal', a:'comida', t:'Tu siguiente comida: limpia', s:'Proteína y verdura, con agua. Sin refresco, sin postre.', easy:{t:'Solo cambia el refresco por agua', s:'Lo demás como venga.'}});
+  let max = left<1.5 ? 3 : left<4 ? 4 : 5; if(sit==='poco') max=3;
+  const close = h>=17 && pend.has('sleep') ? {k:'sleep', a:'mente', t:'Celular fuera de la cama a las 10:30', s:'Mañana registras tus 7 horas al despertar.'} : null;
+  let body;
+  if(sit==='comida' || area==='comida') body=com.concat(fis.filter(x=>x.k==='agua'), men);
+  else if(area==='fisico') body=fis.concat(com);
+  else if(area==='negocio') body=neg.concat(men);
+  else { body=[]; const L=[fis.slice(), neg.slice(), men.slice(), com.slice()]; while(L.some(l=>l.length)) L.forEach(l=>{ if(l.length) body.push(l.shift()); }); }
+  const room=max-1-(close?1:0); body=body.slice(0, Math.max(1, room));
+  const fill=[{k:'plan', a:'mente', t:'Escribe lo primero que harás mañana', s:'Una línea. Mañana no empiezas de cero.', input:true}];
+  fill.forEach(f=>{ if(body.length<room && !body.some(x=>x.k===f.k)) body.push(f); });
+  const steps=[wbStart(sit)].concat(body, close?[close]:[]);
+  return steps.map((x,i)=>Object.assign({i, done:0, easyOn:0}, x));
+}; })();
+
+/* ---------- doble sesión: agregar la sesión 2 cuando quieras ---------- */
+(function(){ const _fph=fitPlanHTML; fitPlanHTML=function(){ let h=_fph.apply(this, arguments); try{ const X=fitDay(); if(X.plan && X.plan.style==='pesado' && !X.s2 && !PROG15[X.plan.day].rest) h+=`<button class="w-go wide" id="ftAddS2" style="margin-top:8px;">+ Agregar sesión 2 hoy (doble)</button><div class="d-note">Una sesión de bombeo de 35–45 min, mínimo 6 horas después. Si estás sin vida, la doble sesión completa te revive.</div>`; }catch(e){} return h; };
+  const _bp=bindPlan; bindPlan=function(){ const r=_bp.apply(this, arguments); const b=document.getElementById('ftAddS2'); if(b) b.onclick=()=>{ const X=fitDay(), a=Object.assign({}, X.ans||{}, {ses:'2'}); const s2=designHeavy(a, 2, true), ids=X.plan.ex.map(e=>e.id);
+      s2.ex=s2.ex.map(e=>{ if(!ids.includes(e.id)) return e; const alt=(e.alts||[]).find(x=>!ids.includes(x) && !s2.ex.some(y=>y.id===x) && EX[x]); if(!alt) return null; const sg=exSuggest(alt, e.reps); return Object.assign({}, e, {id:alt, w:sg.w, hint:/^Primera vez/.test(sg.txt||'')?e.hint:sg.txt}); }).filter(Boolean); if(s2.ex.length<2){ const extra=designHeavy(a, 2); extra.ex.forEach(e=>{ if(s2.ex.length<4 && !ids.includes(e.id) && !s2.ex.some(x=>x.id===e.id)) s2.ex.push(e); }); }
+      s2.est=Math.round(s2.ex.reduce((s,e)=>s+e.sets*(e.rest+35),0)/60+5); X.ses=2; X.s2={plan:s2, sets:{}, done:false}; fitSave(); scheduleGameCheck(); worldToast('Sesión 2 agregada', s2.name+' · '+s2.est+' min'); FIT_SES=X.done?2:1; openFisico('hoy', true); }; return r; };
+  const _fd=fitDefaults; fitDefaults=function(){ const r=_fd.apply(this, arguments); try{ if(deadState().dead) r.ses='2'; }catch(e){} return r; };
+})();
+
+/* ---------- GAME OVER: 3 formas de volver ---------- */
+let _deadAway=false, _deadForm=null;
+renderDeadLock=function(){
+  const el=document.getElementById('deadLock'); if(!el) return; if(el.classList.contains('revived')) return;
+  const L=deadState(), running=activeSession && activeSession.act==='run', $=id=>document.getElementById(id);
+  if(_deadWas===true && !L.dead){ _deadWas=false; _deadAway=false; _deadForm=null; el.classList.remove('mini');
+    const how=reviveHow(today()), msg={run:'Corriste tus 5 km sin parar.', read:'Leíste tus 50 páginas.', dbl:'Hiciste tu doble sesión completa.'}[how]||'Cumpliste tu reto para volver.';
+    el.classList.add('show','revived'); el.innerHTML=`<div class="dl-in"><div class="dl-k">LO LOGRASTE</div><div class="dl-big">REVIVISTE</div><div class="dl-s">${msg} Empiezas con 60 de vida. Vuelve a ganarte todo.</div><button class="dl-go" id="dlOk">Volver a mi vida</button></div>`;
+    $('dlOk').onclick=()=>{ el.classList.remove('show','revived'); if(typeof POCKET!=='undefined' && POCKET) pocketTab('hoy'); }; return; }
+  _deadWas=!!L.dead; document.body.classList.toggle('is-dead', !!L.dead);
+  if(!L.dead){ el.classList.remove('show','mini'); el.innerHTML=''; _deadAway=false; return; }
+  if(currentScreen!=='world' || running){ el.classList.remove('show'); return; }
+  const t=today(), km=Math.round(bestRunOn(t)*10)/10, pg=pagesOn(t), D=fitPeek(t)||{}, ses=(D.done?1:0)+(D.s2&&D.s2.done?1:0), runs=runsLog.filter(r=>r.date===t);
+  if(_deadAway){ el.classList.add('show','mini'); el.innerHTML=`<div class="dl-mini"><i></i><div><b>SIN VIDA</b><span>Doble sesión para revivir · ${ses}/2 · 50 págs ${pg}/50</span></div><button id="dlBack">Opciones</button></div>`; $('dlBack').onclick=()=>{ _deadAway=false; renderDeadLock(); }; return; }
+  el.classList.remove('mini'); el.classList.add('show');
+  const since=L.deathDate ? fmtDate(L.deathDate) : 'hoy';
+  const bar=p=>`<i class="dl-ob"><s style="width:${Math.min(100,p*100)}%"></s></i>`;
+  el.innerHTML=`<div class="dl-in">
+    <div class="dl-k">${esc(worldPlayerName())} · SIN VIDA DESDE EL ${since.toUpperCase()}</div>
+    <div class="dl-big">GAME OVER</div>
+    <div class="dl-s">Todo tu juego está apagado. Para volver, cumple <b>una</b> de estas tres hoy, antes de las 12 de la noche:</div>
+    <div class="dl-opts">
+      <div class="dl-op ${pg>0?'on':''}"><div class="dl-oh"><span class="dl-oi">${C6_SVG.leer}</span><div><b>Leer 50 páginas</b><span>Se suman todas las de hoy</span></div><em>${pg}<small>/50</small></em></div>${bar(pg/50)}
+        ${_deadForm==='read'?`<div class="dl-form"><label>¿Cuántas páginas leíste?<input type="number" id="dlPg" min="1" max="600" inputmode="numeric" placeholder="20"></label><button class="dl-go solid2" id="dlPgSave">Guardar páginas</button></div>`:`<div class="dl-oa"><button class="dl-btn pri" id="dlRead">Registrar páginas</button></div>`}</div>
+      <div class="dl-op ${km>0?'on':''}"><div class="dl-oh"><span class="dl-oi">${C6_SVG.run}</span><div><b>Correr 5 km sin parar</b><span>Una sola corrida, no se suman</span></div><em>${km}<small>/5 km</small></em></div>${bar(km/5)}
+        ${runs.length?`<div class="dl-runs">${runs.map(r=>`<span>${(+r.km).toFixed(1)} km${r.min?` · ${r.min} min`:''}</span>`).join('')}</div>`:''}
+        ${_deadForm==='run'?`<div class="dl-form"><label>¿Cuántos km corriste?<input type="number" id="dlKm" min="0.1" max="60" step="0.1" inputmode="decimal" placeholder="5.0"></label><label>¿Cuántos minutos?<input type="number" id="dlMin" min="1" max="600" inputmode="numeric" placeholder="35"></label><button class="dl-go solid2" id="dlSave">Guardar corrida</button></div>`:`<div class="dl-oa"><button class="dl-btn pri" id="dlRun">▶ Correr</button><button class="dl-btn" id="dlLog">Ya corrí</button></div>`}</div>
+      <div class="dl-op ${ses>0?'on':''}"><div class="dl-oh"><span class="dl-oi">${C6_SVG.gym}</span><div><b>Doble sesión de gym</b><span>Pesada + bombeo, 6 h entre las dos</span></div><em>${ses}<small>/2</small></em></div>${bar(ses/2)}
+        <div class="dl-oa"><button class="dl-btn pri" id="dlGym">${ses?'Seguir mi entreno':'Ir a mi entreno'}</button></div></div>
+    </div>
+    <div class="dl-note">Al revivir empiezas con 60 de vida; tus datos están a salvo. Mientras estás sin vida, nada da XP.</div></div>`;
+  $('dlGym').onclick=()=>{ _deadAway=true; _deadForm=null; renderDeadLock(); goFisico('hoy'); };
+  if($('dlRead')) $('dlRead').onclick=()=>{ _deadForm='read'; renderDeadLock(); setTimeout(()=>{ const i=$('dlPg'); if(i) i.focus(); },50); };
+  if($('dlRun')) $('dlRun').onclick=()=>{ el.classList.remove('show'); startSession('run'); };
+  if($('dlLog')) $('dlLog').onclick=()=>{ _deadForm='run'; renderDeadLock(); setTimeout(()=>{ const i=$('dlKm'); if(i) i.focus(); },50); };
+  if($('dlPgSave')) $('dlPgSave').onclick=()=>{ const n=parseInt($('dlPg').value)||0; if(n<1||n>600){ alert('Pon cuántas páginas leíste.'); return; }
+    readingLog.push({date:t, book:(typeof currentBook!=='undefined' && currentBook)||'Lectura', pages:n, minutes:0, note:''}); saveJSON('reading-log', readingLog); _deadForm=null;
+    const now=pagesOn(t); if(now<50) worldToast(`Llevas ${now} páginas`, `Te faltan ${50-now} para revivir`); scheduleGameCheck(); setTimeout(renderDeadLock, 250); };
+  if($('dlSave')) $('dlSave').onclick=()=>{ const k=parseFloat($('dlKm').value)||0, m=parseInt($('dlMin').value)||0; if(k<0.1||k>60){ alert('Pon los kilómetros que corriste.'); return; }
+    if(m && k/(m/60)>25){ alert('Ese ritmo es demasiado rápido para correr. Revisa los km o los minutos.'); return; }
+    runsLog.push({date:t, km:Math.round(k*10)/10, min:m||0, manual:true}); saveJSON('game3-runs', runsLog); _deadForm=null;
+    const nb=Math.round(bestRunOn(t)*10)/10; if(nb<5) worldToast(`Esa corrida: ${Math.round(k*10)/10} km`, 'Para revivir corriendo: 5 km sin parar en una sola corrida'); scheduleGameCheck(); setTimeout(renderDeadLock, 250); };
+};
+(function(){ const _fs=finish15; finish15=function(n){ const r=_fs.apply(this, arguments); setTimeout(()=>{ try{ renderDeadLock(); }catch(e){} }, 600); return r; }; })();
 </script>
 <script>if('serviceWorker' in navigator){ window.addEventListener('load',()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }); }</script>
 </body>
